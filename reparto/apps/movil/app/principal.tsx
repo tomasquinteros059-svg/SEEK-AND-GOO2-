@@ -95,6 +95,10 @@ export default function Principal() {
                     <Boton texto={`Ruta de hoy · ${m.empresas?.nombre ?? ""}`}
                       onPress={() => router.push({ pathname: "/ruta", params: { empresa: m.empresa_id, nombre: m.empresas?.nombre ?? "" } })} />
                   ) : null}
+                  {m.rol === "conductor" && m.estado === "activo" ? (
+                    <Boton secundario texto={`Fotografiar guías · ${m.empresas?.nombre ?? ""}`}
+                      onPress={() => router.push({ pathname: "/leer", params: { empresa: m.empresa_id, nombre: m.empresas?.nombre ?? "" } })} />
+                  ) : null}
                 </View>
               ))}
             </Tarjeta>

@@ -150,3 +150,24 @@ test("Carolina ve lo que pasó: mensajes, ubicación, cobro y lo que concluyó e
   const { data: pago } = await panel.from("pagos").select("estado, forma").eq("entrega_id", entregas![1]!.id).single();
   expect(pago).toEqual({ estado: "confirmado", forma: "efectivo" });
 });
+
+test("Matías fotografía dos guías desde la app y le llegan leídas a Carolina", async ({ browser }) => {
+  const contexto = await browser.newContext({ storageState: path.join(__dirname, "..", "test-results", `matias-${sello}.json`) });
+  const page = await contexto.newPage();
+  await page.goto("/");
+  await page.getByRole("button", { name: /Fotografiar guías/ }).click();
+  await expect(page.getByText("Fotografiar documentos")).toBeVisible();
+  await foto(page, "Tomar foto", "guia-firmada.jpg");
+  await foto(page, "Tomar otra foto", "guia-firmada.jpg");
+  await expect(page.getByText("2 fotos")).toBeVisible();
+  await page.getByLabel("Nota para el administrador (opcional)").fill("Guías de bodega");
+  await page.getByRole("button", { name: "Enviar al administrador" }).click();
+  await expect(page.getByText("Enviado. Se leyeron 4 entregas; el administrador las revisa.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Leído · lo revisa el administrador")).toBeVisible();
+
+  const { data } = await panel.from("lecturas").select("origen, estado, nota, fotos, filas").eq("empresa_id", empresa);
+  expect(data).toHaveLength(1);
+  expect(data![0]).toMatchObject({ origen: "app", estado: "lista", nota: "Guías de bodega" });
+  expect(data![0]!.fotos).toHaveLength(2);
+  expect(data![0]!.filas).toHaveLength(4);
+});

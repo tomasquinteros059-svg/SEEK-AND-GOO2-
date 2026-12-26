@@ -6,7 +6,8 @@ import { supabase } from "./supabase";
 
 export type Foto = { uri: string; ancho: number; alto: number };
 
-export async function tomarFoto(desde: "camara" | "galeria"): Promise<Foto | { error: string } | null> {
+/** `lado`: lado mayor en píxeles. Los documentos para leer llevan más (letra chica), con algo más de calidad. */
+export async function tomarFoto(desde: "camara" | "galeria", lado = 1600): Promise<Foto | { error: string } | null> {
   const permiso = desde === "camara"
     ? await ImagePicker.requestCameraPermissionsAsync()
     : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -18,13 +19,12 @@ export async function tomarFoto(desde: "camara" | "galeria"): Promise<Foto | { e
   const elegida = r.canceled ? null : r.assets[0];
   if (!elegida) return null;
 
-  const lado = 1600;
   const contexto = ImageManipulator.manipulate(elegida.uri);
   if (Math.max(elegida.width, elegida.height) > lado) {
     contexto.resize(elegida.width >= elegida.height ? { width: lado } : { height: lado });
   }
   const imagen = await contexto.renderAsync();
-  const guardada = await imagen.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
+  const guardada = await imagen.saveAsync({ format: SaveFormat.JPEG, compress: lado > 1600 ? 0.82 : 0.7 });
   return { uri: guardada.uri, ancho: guardada.width, alto: guardada.height };
 }
 
