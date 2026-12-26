@@ -1,10 +1,10 @@
 // Lo que se leyó de las fotos de un documento: revisar, descargar en Excel o pasar a la vista previa.
 import { notFound } from "next/navigation";
-import { COLUMNAS_LECTURA, ENCABEZADOS_PLANTILLA, TIPOS_DOCUMENTO } from "@reparto/dominio";
+import { COLUMNAS_LECTURA, ENCABEZADOS_PLANTILLA, tablaDesdeLectura, TIPOS_DOCUMENTO } from "@reparto/dominio";
 import { clienteServidor } from "@/lib/supabase/servidor";
 import { hoyEnChile } from "@/lib/fechas";
 import { cargaDesdeLectura, descartarLectura, reintentarLectura } from "../../../acciones";
-import { DescargarExcel } from "./descargar-excel";
+import { DescargarExcel } from "@/components/descargar-excel";
 import { Esperar } from "./esperar";
 
 type Props = { params: Promise<{ empresa: string; lectura: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -29,7 +29,6 @@ export default async function LecturaFotos({ params, searchParams }: Props) {
   const quien = (l.usuarios as unknown as { nombre: string } | null)?.nombre ?? "—";
   const cuando = new Date(l.creada_en as string).toLocaleString("es-CL", { timeZone: "America/Santiago", dateStyle: "medium", timeStyle: "short" });
   const tipo = l.tipo_documento ? TIPOS_DOCUMENTO[l.tipo_documento as string] : null;
-  // Sin tildes ni espacios: algunos sistemas los cambian al guardar.
   const nombreExcel = `entregas-${(l.tipo_documento as string | null)?.replaceAll("_", "-") ?? "documento"}-${hoyEnChile()}`;
 
   return (
@@ -76,7 +75,7 @@ export default async function LecturaFotos({ params, searchParams }: Props) {
           <section className="tarjeta">
             <div className="titulo-con-acciones">
               <h2>{filas.length} {filas.length === 1 ? "entrega leída" : "entregas leídas"}</h2>
-              <DescargarExcel filas={filas} nombre={nombreExcel} />
+              <DescargarExcel tabla={tablaDesdeLectura(filas)} nombre={nombreExcel} />
             </div>
             {filas.length > 0 ? (
               <div className="tabla-envoltura">

@@ -7,6 +7,18 @@ import { asignarConductor, cancelarEntrega, publicarDia } from "../acciones";
 import { EnVivo } from "../en-vivo";
 import { Estado, hhmm, SelectorDia, type EntregaDia } from "../componentes";
 import { NuevaEntrega } from "./nueva";
+import { DescargarExcel } from "@/components/descargar-excel";
+
+type Agente = {
+  clase: string; urgente: boolean; foto_ok: boolean | null; revisar: boolean; resumen: string | null;
+  guia_leida: string | null; bultos_leidos: number | null; firmada: boolean | null; nota_guia: string | null; calza: boolean | null;
+};
+const ESTADO_EXCEL: Record<string, string> = {
+  borrador: "Sin asignar", asignada: "Asignada", publicada: "Por entregar", en_camino: "En camino", cerca: "Cerca",
+  en_destino: "En el local", entregada: "Entregada", fallida: "No entregada", cancelada: "Cancelada",
+};
+const siNo = (v: boolean | null | undefined) => (v === true ? "Sí" : v === false ? "No" : "");
+const horaChile = (iso: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 
 type Props = { params: Promise<{ empresa: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -21,10 +33,27 @@ export default async function Entregas({ params, searchParams }: Props) {
     supabase.from("receptores").select("nombre, direccion, comuna").eq("empresa_id", empresa).order("nombre").limit(500),
   ]);
   const entregas = (data ?? []) as EntregaDia[];
-  const { data: clas } = entregas.length
-    ? await supabase.from("clasificaciones_entrega").select("entrega_id, clase, urgente, foto_ok, revisar").in("entrega_id", entregas.map((e) => e.id))
-    : { data: [] };
-  const agente = new Map((clas ?? []).map((c) => [c.entrega_id as string, c as { clase: string; urgente: boolean; foto_ok: boolean | null; revisar: boolean }]));
+  const ids = entregas.map((e) => e.id);
+  const [{ data: clas }, { data: cierres }] = ids.length
+    ? await Promise.all([
+      supabase.from("clasificaciones_entrega").select("entrega_id, clase, urgente, foto_ok, revisar, resumen, guia_leida, bultos_leidos, firmada, nota_guia, calza").in("entrega_id", ids),
+      supabase.from("eventos_entrega").select("entrega_id, tipo, ocurrido_en, mensaje, motivo").in("entrega_id", ids).in("tipo", ["entregada", "no_entregada"]).order("ocurrido_en"),
+    ])
+    : [{ data: [] }, { data: [] }];
+  const agente = new Map((clas ?? []).map((c) => [c.entrega_id as string, c as unknown as Agente]));
+  const cierre = new Map((cierres ?? []).map((c) => [c.entrega_id as string, c as { ocurrido_en: string; mensaje: string | null; motivo: string | null }]));
+  // Excel del día: lo planificado, lo que pasó y lo que se leyó en la guía firmada.
+  const excel: (string | number)[][] = [
+    ["N° guía", "Cliente", "Dirección", "Comuna", "Bultos", "Conductor", "Estado", "Hora de cierre", "Motivo", "Mensaje del conductor",
+      "Guía leída en la foto", "Bultos leídos", "Firmada o timbrada", "Escrito en la guía", "Calza con la entrega", "Resumen del agente"],
+    ...entregas.map((e) => {
+      const a = agente.get(e.id);
+      const c = cierre.get(e.id);
+      return [e.guia, e.cliente, e.direccion, e.comuna, e.bultos, e.conductor ?? "", ESTADO_EXCEL[e.estado] ?? e.estado,
+        c ? horaChile(c.ocurrido_en) : "", c?.motivo ?? "", c?.mensaje ?? "",
+        a?.guia_leida ?? "", a?.bultos_leidos ?? "", siNo(a?.firmada), a?.nota_guia ?? "", siNo(a?.calza), a?.resumen ?? ""];
+    }),
+  ];
   const porPublicar = entregas.filter((e) => e.estado === "asignada").length;
   const urgentes = [...agente.values()].filter((c) => c.urgente).length;
   const conductores = (miembros ?? []).map((m) => ({ id: m.usuario_id as string, ...(m.usuarios as unknown as { nombre: string; correo: string }) }));
@@ -38,6 +67,7 @@ export default async function Entregas({ params, searchParams }: Props) {
         <h1>Entregas</h1>
         <div className="acciones">
           <EnVivo empresa={empresa} />
+          <DescargarExcel tabla={excel} nombre={`entregas-${fecha}`} texto="Excel del día" />
           <Link className="boton-secundario" href={`/panel/${empresa}/cargar`}>Cargar archivo</Link>
           <form action={publicarDia}>
             <input type="hidden" name="empresa" value={empresa} />
@@ -102,7 +132,8 @@ export default async function Entregas({ params, searchParams }: Props) {
                       <Estado estado={e.estado} />
                       {agente.get(e.id)?.urgente && <span className="chip atraso">Urgente</span>}
                       {agente.get(e.id)?.foto_ok === false && <span className="chip pendiente">Foto por revisar</span>}
-                      {agente.get(e.id)?.revisar && <span className="chip pendiente">Revisar</span>}
+                      {agente.get(e.id)?.calza === false ? <span className="chip pendiente">Guía no calza</span>
+                        : agente.get(e.id)?.revisar && <span className="chip pendiente">Revisar</span>}
                     </td>
                     <td>
                       {["borrador", "asignada", "publicada"].includes(e.estado) && (

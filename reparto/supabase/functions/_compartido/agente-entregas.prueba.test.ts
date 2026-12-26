@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clasificarSimulado, costo, hayQueRevisar, leerRespuesta, peticion, type DatosRevision } from "./agente-entregas.ts";
+import { clasificarSimulado, comparaGuia, costo, ESQUEMA, hayQueRevisar, leerGuia, leerRespuesta, peticion, type DatosRevision } from "./agente-entregas.ts";
 
 const d: DatosRevision = {
   tipo: "entregada", mensaje: "Recibió Pedro en andén 3, 12 bultos", motivo: null,
@@ -43,5 +43,32 @@ describe("Agente de Entregas (sin red)", () => {
     const r = clasificarSimulado(d, 90000);
     expect(hayQueRevisar(d, r)).toBe(false);
     expect(hayQueRevisar(d, { ...r, clase: "fallida" })).toBe(true);
+  });
+
+  it("lee la guía de la foto: número, bultos (lo escrito a mano manda), firma y nota", () => {
+    expect(ESQUEMA.required).toEqual(expect.arrayContaining(["guia_leida", "bultos_leidos", "firmada", "nota_guia"]));
+    const texto = JSON.stringify({ foto_ok: true, motivo_foto: "", clase: "incidencia", urgente: true, resumen: "r", mensaje_cliente: "m",
+      guia_leida: "N° 000031", bultos_leidos: "10 bultos", firmada: "si", nota_guia: "recibe 10 de 12" });
+    expect(leerRespuesta({ stop_reason: "end_turn", content: [{ type: "text", text: texto }] })).toMatchObject({
+      guia_leida: "N° 000031", bultos_leidos: 10, firmada: true, nota_guia: "recibe 10 de 12" });
+    expect(leerGuia({ guia_leida: "", bultos_leidos: "", firmada: "no_se_ve" })).toEqual({ guia_leida: "", bultos_leidos: null, firmada: null, nota_guia: "" });
+  });
+
+  it("compara la guía leída con la entrega y pide revisión si no calza", () => {
+    const base = { ...clasificarSimulado(d, 90000) };
+    expect(comparaGuia(d, base)).toEqual({ calza: null, diferencias: [] });
+    const bien = { ...base, guia_leida: "N° 0001", bultos_leidos: 12, firmada: true };  // G-1 = 0001
+    expect(comparaGuia(d, bien).calza).toBe(true);
+    expect(hayQueRevisar(d, bien)).toBe(false);
+    const mal = { ...base, guia_leida: "000045", bultos_leidos: 10, firmada: false };
+    const c = comparaGuia(d, mal);
+    expect(c.calza).toBe(false);
+    expect(c.diferencias).toEqual([
+      "La guía de la foto dice 000045, la entrega es la G-1.",
+      "La guía dice 10 bultos; la entrega tiene 12.",
+      "La guía no se ve firmada ni timbrada.",
+    ]);
+    expect(hayQueRevisar(d, mal)).toBe(true);
+    expect(comparaGuia({ ...d, tipo: "no_entregada" }, mal).calza).toBeNull();
   });
 });

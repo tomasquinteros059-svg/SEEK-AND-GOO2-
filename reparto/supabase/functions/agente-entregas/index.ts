@@ -10,7 +10,7 @@
 //
 // Sin ANTHROPIC_API_KEY corre en MODO SIMULADO: no gasta nada y sirve para pruebas y demostración.
 import {
-  clasificarSimulado, costo, fotoCasiVacia, hayQueRevisar, leerRespuesta, MODELO_POR_OMISION, peticion,
+  clasificarSimulado, comparaGuia, costo, fotoCasiVacia, hayQueRevisar, leerRespuesta, MODELO_POR_OMISION, peticion,
   type DatosRevision, type Resultado,
 } from "../_compartido/agente-entregas.ts";
 
@@ -107,9 +107,12 @@ async function procesar(t: Trabajo): Promise<(Resultado & { revisar: boolean }) 
 
     // Una foto agregada después solo actualiza si la foto sirve; la clasificación de la entrega se mantiene.
     const revisar = hayQueRevisar(d, r);
+    const guia = comparaGuia(d, r);
+    const resumen = [r.resumen, ...guia.diferencias].join(" ").slice(0, 800);
     const fila = {
       entrega_id: t.datos.entrega_id, empresa_id: t.empresa_id, evento_id: ev.id, clase: r.clase, foto_ok: r.foto_ok,
-      motivo_foto: r.motivo_foto || null, resumen: r.resumen, urgente: r.urgente, revisar, mensaje_cliente: r.mensaje_cliente,
+      motivo_foto: r.motivo_foto || null, resumen, urgente: r.urgente, revisar, mensaje_cliente: r.mensaje_cliente,
+      guia_leida: r.guia_leida || null, bultos_leidos: r.bultos_leidos, firmada: r.firmada, nota_guia: r.nota_guia || null, calza: guia.calza,
       modelo, costo_usd: costo(modelo, uso), actualizada_en: new Date().toISOString(),
     };
     await rest("clasificaciones_entrega?on_conflict=entrega_id", {

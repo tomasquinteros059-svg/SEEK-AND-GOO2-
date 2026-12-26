@@ -26,7 +26,7 @@ export default async function DetalleEntrega({ params }: Props) {
   const [{ data: eventos }, { data: adjuntos }, { data: clas }] = await Promise.all([
     supabase.from("eventos_entrega").select("id, tipo, ocurrido_en, recibido_en, sin_senal, mensaje, motivo, lat, lng, precision_m").eq("entrega_id", id).order("ocurrido_en"),
     supabase.from("adjuntos").select("id, tipo, ruta, creado_en").eq("entrega_id", id).order("creado_en"),
-    supabase.from("clasificaciones_entrega").select("clase, foto_ok, motivo_foto, resumen, urgente, revisar, mensaje_cliente, modelo, actualizada_en").eq("entrega_id", id).maybeSingle(),
+    supabase.from("clasificaciones_entrega").select("clase, foto_ok, motivo_foto, resumen, urgente, revisar, mensaje_cliente, modelo, actualizada_en, guia_leida, bultos_leidos, firmada, nota_guia, calza").eq("entrega_id", id).maybeSingle(),
   ]);
   const { data: firmadas } = (adjuntos ?? []).length
     ? await supabase.storage.from("entregas").createSignedUrls((adjuntos ?? []).map((a) => a.ruta), 300)
@@ -60,6 +60,15 @@ export default async function DetalleEntrega({ params }: Props) {
           <p><strong>{CLASE[clas.clase ?? ""] ?? "Sin clasificar"}</strong>{clas.revisar ? " · no calza con lo que marcó el conductor: revísala" : ""}</p>
           <p>{clas.resumen}</p>
           {clas.foto_ok === false && <p className="aviso">La foto no sirve como comprobante: {clas.motivo_foto}</p>}
+          {(clas.guia_leida || clas.bultos_leidos !== null || clas.firmada !== null) && (
+            <p className={clas.calza === false ? "aviso" : undefined} aria-label="Lo leído en la guía">
+              <strong>En la guía de la foto:</strong> {clas.guia_leida ? `N° ${clas.guia_leida}` : "número no legible"}
+              {clas.bultos_leidos !== null ? ` · ${clas.bultos_leidos} bultos` : ""}
+              {clas.firmada === true ? " · firmada o timbrada" : clas.firmada === false ? " · sin firma ni timbre" : ""}
+              {clas.nota_guia ? ` · «${clas.nota_guia}»` : ""}
+              {clas.calza === true ? " · calza con la entrega" : clas.calza === false ? " · no calza con la entrega" : ""}
+            </p>
+          )}
           <p className="apagado"><small>{clas.modelo === "simulado" ? "Modo simulado (sin IA)" : `Revisado por ${clas.modelo}`} · {hora(clas.actualizada_en)}</small></p>
           <MensajeCliente empresa={empresa} entrega={id} mensaje={clas.mensaje_cliente ?? ""} urgente={clas.urgente} />
         </section>

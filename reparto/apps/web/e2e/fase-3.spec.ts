@@ -101,3 +101,21 @@ test("el detalle muestra mensaje, foto, ubicación y el mensaje propuesto para e
   await page.reload();
   await expect(page.getByLabel("Mensaje para el cliente (propuesto por el agente)")).toHaveValue(/le contactaremos para reponerlas/);
 });
+
+test("el Excel del día trae lo planificado, lo que pasó y lo que concluyó el agente", async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: sesion })).newPage();
+  await page.goto(`${base}/entregas?fecha=${hoy}`);
+  const [descarga] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Excel del día" }).click()]);
+  expect(descarga.suggestedFilename()).toBe(`entregas-${hoy}.xlsx`);
+  const { readSheet } = await import("read-excel-file/node");
+  const hoja = (await readSheet(await readFile(await descarga.path()))).map((f) => f.map((c) => (c === null ? "" : String(c))));
+  expect(hoja).toHaveLength(3);
+  expect(hoja[0]).toEqual(expect.arrayContaining(["N° guía", "Estado", "Mensaje del conductor", "Guía leída en la foto", "Bultos leídos", "Calza con la entrega"]));
+  const g31 = hoja.find((f) => f[0] === "G-31")!;
+  const col = (t: string) => g31[hoja[0]!.indexOf(t)];
+  expect(col("Estado")).toBe("Entregada");
+  expect(col("Conductor")).toBe("Matías Rojas");
+  expect(col("Mensaje del conductor")).toBe("Recibió Pedro, pero 2 cajas venían dañadas");
+  expect(col("Resumen del agente")).toMatch(/incidencia/i);
+  expect(hoja.find((f) => f[0] === "G-32")![hoja[0]!.indexOf("Estado")]).toBe("Por entregar");
+});
