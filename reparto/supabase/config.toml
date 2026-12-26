@@ -433,3 +433,6 @@ enabled = true
 # El Agente de Entregas comprueba él mismo quién llama: la sesión del conductor o la clave de servicio del reloj.
 [functions.agente-entregas]
 verify_jwt = false
+
+[functions.leer-documento]
+verify_jwt = false

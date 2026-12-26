@@ -5,7 +5,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
-  buscarEncabezados, CAMPOS, clave, comunaRM, conUbicacion, mapearColumnas, resumen, revisarFilas, tablaValida,
+  buscarEncabezados, CAMPOS, clave, comunaRM, conUbicacion, mapearColumnas, normalizarFecha, resumen, revisarFilas, tablaDesdeLectura, tablaValida, TIPOS_DOCUMENTO,
   type Campo, type FilaRevisada,
 } from "@reparto/dominio";
 import { clienteServidor } from "@/lib/supabase/servidor";
@@ -48,6 +48,15 @@ async function contexto(supabase: Awaited<ReturnType<typeof clienteServidor>>, e
  */
 export async function subirCarga(empresa: string, archivo: string, filas: unknown): Promise<Estado> {
   const { supabase, usuario } = await sesion();
+  const r = await crearCarga(supabase, usuario.id, empresa, archivo, filas);
+  if ("error" in r) return r;
+  redirect(`/panel/${empresa}/cargar/${r.id}`);
+}
+
+/** Revisa una tabla (encabezados + filas de texto) y la guarda como vista previa. Sirve para Excel y para fotos. */
+async function crearCarga(
+  supabase: Awaited<ReturnType<typeof clienteServidor>>, usuario: string, empresa: string, archivo: string, filas: unknown,
+): Promise<{ id: string } | { error: string }> {
   if (!tablaValida(filas, TOPE_FILAS)) return { error: `El archivo no se pudo leer o tiene más de ${TOPE_FILAS} filas.` };
   const fila0 = buscarEncabezados(filas);
   if (fila0 < 0) return { error: "No encontré los encabezados. Usa la plantilla (Cliente, Dirección, Fecha, N° guía, Bultos…)." };
@@ -68,10 +77,58 @@ export async function subirCarga(empresa: string, archivo: string, filas: unknow
   const revisadas = revisarFilas(entrada, await contexto(supabase, empresa));
 
   const { data, error } = await supabase.from("cargas")
-    .insert({ empresa_id: empresa, creada_por: usuario.id, archivo: archivo.slice(0, 120), filas: revisadas })
+    .insert({ empresa_id: empresa, creada_por: usuario, archivo: archivo.slice(0, 120), filas: revisadas })
     .select("id").single();
   if (error || !data) return { error: "No pude guardar la vista previa. ¿Sigues siendo administrador?" };
-  redirect(`/panel/${empresa}/cargar/${data.id}`);
+  return { id: data.id as string };
+}
+
+// --- Carga desde fotos de documentos -------------------------------------------
+
+/**
+ * Pasa lo leído de las fotos a la vista previa de siempre. Las filas sin fecha toman la fecha que
+ * elige el administrador. Después nada cambia: la misma revisión, la misma confirmación.
+ */
+export async function cargaDesdeLectura(f: FormData) {
+  const { supabase, usuario } = await sesion();
+  const empresa = texto(f, "empresa");
+  const lectura = texto(f, "lectura");
+  const escrita = texto(f, "fecha").trim();
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(escrita) ? escrita : normalizarFecha(escrita) ?? "";
+  const volver = (aviso: string) => redirect(`/panel/${empresa}/cargar/fotos/${lectura}?aviso=${encodeURIComponent(aviso)}`);
+  if (!fecha) volver("Escribe la fecha de entrega para las filas que no la traen (dd-mm-aaaa).");
+
+  const { data: l } = await supabase.from("lecturas").select("estado, filas, tipo_documento, creada_en")
+    .eq("id", lectura).eq("empresa_id", empresa).maybeSingle();
+  if (!l || !["lista", "usada"].includes(l.estado as string)) volver("Esa lectura no está lista.");
+  const filas = (l!.filas ?? []) as Record<string, string>[];
+  if (filas.length === 0) volver("No hay filas leídas para cargar.");
+
+  const tabla = tablaDesdeLectura(filas, fecha);
+  const nombre = `Fotos ${TIPOS_DOCUMENTO[l!.tipo_documento as string] ?? "documento"} ${new Date(l!.creada_en as string).toLocaleString("es-CL", { timeZone: "America/Santiago", dateStyle: "short", timeStyle: "short" })}`;
+  const r = await crearCarga(supabase, usuario.id, empresa, nombre, tabla);
+  if ("error" in r) volver(r.error);
+  const { id } = r as { id: string };
+  await supabase.from("lecturas").update({ estado: "usada", carga_id: id, actualizada_en: new Date().toISOString() }).eq("id", lectura);
+  redirect(`/panel/${empresa}/cargar/${id}`);
+}
+
+export async function descartarLectura(f: FormData) {
+  const { supabase } = await sesion();
+  const empresa = texto(f, "empresa");
+  await supabase.from("lecturas").update({ estado: "descartada", actualizada_en: new Date().toISOString() })
+    .eq("id", texto(f, "lectura")).eq("empresa_id", empresa);
+  redirect(`/panel/${empresa}/cargar?aviso=${encodeURIComponent("Lectura descartada.")}`);
+}
+
+/** Vuelve a leer una lectura que falló (gasta IA de nuevo). */
+export async function reintentarLectura(f: FormData) {
+  const { supabase } = await sesion();
+  const empresa = texto(f, "empresa");
+  const lectura = texto(f, "lectura");
+  await supabase.from("lecturas").update({ estado: "pendiente", actualizada_en: new Date().toISOString() })
+    .eq("id", lectura).eq("empresa_id", empresa).eq("estado", "error");
+  redirect(`/panel/${empresa}/cargar/fotos/${lectura}`);
 }
 
 /** Ubica en el mapa una tanda de filas pendientes. El navegador la llama hasta que no quedan. */

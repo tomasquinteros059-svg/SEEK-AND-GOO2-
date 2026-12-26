@@ -6,3 +6,4 @@ export * from "./texto";
 export * from "./comunas";
 export * from "./ubicacion";
 export * from "./planilla";
+export * from "./lectura";
