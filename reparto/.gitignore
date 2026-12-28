@@ -23,4 +23,5 @@ coverage/
 apps/web/test-results/
 apps/web/playwright-report/
 apps/movil/dist-web/
+apps/movil/dist-web-reparto/
 apps/movil/test-results/

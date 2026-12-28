@@ -104,7 +104,9 @@ jobs:
           EXPO_OFFLINE: "1"
           CI: "1"
         run: |
-          EXPO_PUBLIC_SUPABASE_URL=$E2E_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY=$E2E_SUPABASE_ANON_KEY npm run exportar:web
+          export EXPO_PUBLIC_SUPABASE_URL=$E2E_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY=$E2E_SUPABASE_ANON_KEY
+          npm run exportar:web          # modo lector (el que se publica)
+          npm run exportar:web:reparto  # Reparto completo, oculto pero probado
           npm run e2e
 
   claves:

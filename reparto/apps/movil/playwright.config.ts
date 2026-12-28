@@ -2,7 +2,8 @@
 // Antes: `npm run exportar:web` con las variables EXPO_PUBLIC_SUPABASE_* apuntando a Supabase local.
 import { defineConfig, devices } from "@playwright/test";
 
-const puerto = 3200;
+const puerto = 3200;  // Reparto completo (exportado con EXPO_PUBLIC_MODO=reparto)
+const puertoLector = 3201;  // modo lector (por omisión)
 
 export default defineConfig({
   testDir: "e2e",
@@ -10,12 +11,18 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: `http://localhost:${puerto}`,
     ...devices["Pixel 7"],
     // La app guarda dónde se entregó (permiso «mientras se usa»).
     permissions: ["geolocation"],
     geolocation: { latitude: -33.5206, longitude: -70.5986 },
     ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {}),
   },
-  webServer: { command: `node e2e/servir.cjs dist-web ${puerto}`, port: puerto, reuseExistingServer: false },
+  projects: [
+    { name: "reparto", testIgnore: /lector\.spec/, use: { baseURL: `http://localhost:${puerto}` } },
+    { name: "lector", testMatch: /lector\.spec/, use: { baseURL: `http://localhost:${puertoLector}` } },
+  ],
+  webServer: [
+    { command: `node e2e/servir.cjs dist-web-reparto ${puerto}`, port: puerto, reuseExistingServer: false },
+    { command: `node e2e/servir.cjs dist-web ${puertoLector}`, port: puertoLector, reuseExistingServer: false },
+  ],
 });

@@ -14,7 +14,10 @@ export type LecturaEnviada = { id: string; estado: string; tipo_documento: strin
  * Sube las fotos, registra la lectura y pide leerla. Si se corta a la mitad, se puede reintentar con el mismo
  * id: las fotos ya subidas se reemplazan y el registro no se duplica.
  */
-export async function enviarLectura(id: string, empresa: string, fotos: Foto[], nota: string, alAvanzar: (texto: string) => void) {
+export async function enviarLectura(
+  id: string, empresa: string, fotos: Foto[], nota: string, alAvanzar: (texto: string) => void,
+  plantilla: { id: string | null; automatico: boolean } = { id: null, automatico: false },
+) {
   const rutas: string[] = [];
   for (const [i, foto] of fotos.entries()) {
     alAvanzar(`Subiendo foto ${i + 1} de ${fotos.length}…`);
@@ -24,7 +27,9 @@ export async function enviarLectura(id: string, empresa: string, fotos: Foto[], 
     if (error) throw new Error("No pude subir la foto. Revisa la señal e inténtalo de nuevo.");
     rutas.push(ruta);
   }
-  const { error } = await supabase.rpc("crear_lectura", { lectura: id, empresa, origen: "app", fotos: rutas, nota: nota.trim() || null });
+  const { error } = await supabase.rpc("crear_lectura", {
+    lectura: id, empresa, origen: "app", fotos: rutas, nota: nota.trim() || null, plantilla: plantilla.id, automatico: plantilla.automatico,
+  });
   if (error) throw new Error(error.code === "54000" ? error.message : "No pude enviar el documento. Inténtalo de nuevo.");
   alAvanzar("Leyendo el documento…");
   // Se espera la lectura un rato; si tarda, sigue en el servidor y el administrador la ve igual.

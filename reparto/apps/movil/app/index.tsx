@@ -1,5 +1,6 @@
 // Decide a qué pantalla ir según la sesión, el perfil elegido y si ya completó sus datos.
 import { Redirect } from "expo-router";
+import { MODO } from "../src/modo";
 import { useSesion } from "../src/sesion";
 import { supabaseConfigurado } from "../src/supabase";
 import { Aviso, Cargando, Pantalla, Texto, Titulo } from "../src/ui";
@@ -17,6 +18,7 @@ export default function Inicio() {
   }
   if (cargando) return <Cargando />;
   if (!sesion) return <Redirect href="/entrar" />;
+  if (MODO === "lector") return <Redirect href={usuario ? "/lector" : "/registro"} />;
   if (!usuario || !perfil) return <Redirect href="/registro" />;
   return <Redirect href="/principal" />;
 }

@@ -1,7 +1,7 @@
 // Registro: elegir perfil y completar los datos acordados (docs/00-decisiones-etapa-A.md).
 //   Conductor: nombre completo, teléfono, foto de la licencia (obligatoria) y del camión (opcional).
 //   Receptor (quien recibe los pedidos, un cliente): nombre y teléfono. El correo ya viene del inicio de sesión.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { Redirect, router } from "expo-router";
 import { normalizarFecha, revisarRegistro, VERSION_LEGAL } from "@reparto/dominio";
@@ -9,8 +9,9 @@ import { medidas } from "@reparto/ui-tokens";
 import { type PerfilApp, useSesion } from "../src/sesion";
 import { supabase, urlPanel } from "../src/supabase";
 import { type Foto, subirDocumento, tomarFoto } from "../src/fotos";
+import { MODO } from "../src/modo";
 import { usePaleta } from "../src/tema";
-import { Aviso, Boton, Campo, Pantalla, Tarjeta, Texto, Titulo } from "../src/ui";
+import { Aviso, Boton, Campo, Cargando, Pantalla, Tarjeta, Texto, Titulo } from "../src/ui";
 
 export default function Registro() {
   const { sesion, usuario, perfil, elegirPerfil, recargar } = useSesion();
@@ -24,10 +25,13 @@ export default function Registro() {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const p = usePaleta();
+  const inicio = MODO === "lector" ? "/lector" : "/principal";
+  // Modo lector: no hay conductores; solo nombre, teléfono y aceptar los términos.
+  useEffect(() => { if (MODO === "lector" && !perfil) void elegirPerfil("receptor"); }, [perfil, elegirPerfil]);
 
   // Ya tenía cuenta y solo cambia o elige el perfil en este teléfono.
-  if (!perfil) return <ElegirPerfil onElegir={(x) => void elegirPerfil(x)} />;
-  if (usuario && perfil === "receptor") return <Redirect href="/principal" />;
+  if (!perfil) return MODO === "lector" ? <Cargando /> : <ElegirPerfil onElegir={(x) => void elegirPerfil(x)} />;
+  if (usuario && perfil === "receptor") return <Redirect href={inicio} />;
   const yaRegistrado = Boolean(usuario);
 
   async function elegir(cual: "licencia" | "camion", desde: "camara" | "galeria") {
@@ -80,7 +84,7 @@ export default function Registro() {
         }
       }
       await recargar();
-      router.replace("/principal");
+      router.replace(inicio);
     } catch {
       setError("No pudimos guardar. Revisa tu conexión e inténtalo otra vez.");
     } finally {
@@ -139,7 +143,7 @@ export default function Registro() {
       ) : null}
       {errores.aceptaTerminos ? <Aviso tipo="error">{errores.aceptaTerminos}</Aviso> : null}
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      <Boton secundario texto="Cambiar de perfil" onPress={() => void elegirPerfil(null)} />
+      {MODO === "reparto" ? <Boton secundario texto="Cambiar de perfil" onPress={() => void elegirPerfil(null)} /> : null}
     </Pantalla>
   );
 }

@@ -70,7 +70,8 @@ export function Campo({ etiqueta, error, ayuda, ...props }: TextInputProps & { e
       <TextInput
         accessibilityLabel={etiqueta}
         placeholderTextColor={p.apagado}
-        style={[e.entrada, { color: p.tinta, backgroundColor: p.superficie, borderColor: error ? p.atraso : p.linea, fontFamily: fuentes.texto }]}
+        style={[e.entrada, { color: p.tinta, backgroundColor: p.superficie, borderColor: error ? p.atraso : p.linea, fontFamily: fuentes.texto },
+          props.multiline ? { minHeight: 140, paddingTop: 10, textAlignVertical: "top" } : null]}
         {...props}
       />
       {error ? <Aviso tipo="error">{error}</Aviso> : ayuda ? <Texto apagado chico>{ayuda}</Texto> : null}
