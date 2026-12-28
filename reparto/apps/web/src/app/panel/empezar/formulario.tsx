@@ -6,7 +6,7 @@ import { completarRegistro, type Estado } from "../acciones";
 
 type Modo = "completo" | "perfil" | "empresa";
 
-export function FormularioEmpezar({ modo, correo }: { modo: Modo; correo: string }) {
+export function FormularioEmpezar({ modo, correo, lector = false }: { modo: Modo; correo: string; lector?: boolean }) {
   const [estado, accion, enviando] = useActionState<Estado, FormData>(completarRegistro, {});
   const e = estado.errores ?? {};
   const v = estado.valores ?? {};
@@ -15,7 +15,9 @@ export function FormularioEmpezar({ modo, correo }: { modo: Modo; correo: string
   return (
     <form action={accion} className="tarjeta" noValidate>
       <h1>{titulo}</h1>
-      {modo === "perfil" && <p className="apagado">Completa tus datos para aceptar la invitación que te enviaron.</p>}
+      {modo === "perfil" && (
+        <p className="apagado">{lector ? "Para empezar a leer documentos, completa tus datos." : "Completa tus datos para aceptar la invitación que te enviaron."}</p>
+      )}
       <input type="hidden" name="modo" value={modo} />
 
       {modo !== "empresa" && (

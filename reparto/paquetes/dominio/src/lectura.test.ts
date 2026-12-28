@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buscarEncabezados, mapearColumnas } from "./planilla";
-import { COLUMNAS_LECTURA, fechaChilena, tablaDesdeLectura } from "./lectura";
+import { COLUMNAS_LECTURA, fechaChilena, nombreArchivo, tablaDePlantilla, tablaDesdeLectura } from "./lectura";
 
 describe("tabla desde una lectura de fotos", () => {
   const filas = [
@@ -28,5 +28,15 @@ describe("tabla desde una lectura de fotos", () => {
   it("convierte fechas ISO a la forma chilena", () => {
     expect(fechaChilena("2026-12-26")).toBe("26-12-2026");
     expect(fechaChilena("26-12-2026")).toBe("26-12-2026");
+  });
+});
+
+describe("modo lector", () => {
+  it("arma la tabla del Excel con las columnas de la plantilla, en orden", () => {
+    expect(tablaDePlantilla(["N°", "Total"], [{ Total: "990", "N°": "1" }, { "N°": "2" }])).toEqual([["N°", "Total"], ["1", "990"], ["2", ""]]);
+  });
+  it("nombre de archivo sin tildes ni símbolos", () => {
+    expect(nombreArchivo("Guía de despacho N° 12")).toBe("guia-de-despacho-n-12");
+    expect(nombreArchivo("¡¡!!")).toBe("documento");
   });
 });

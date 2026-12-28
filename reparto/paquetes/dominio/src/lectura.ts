@@ -33,3 +33,13 @@ export function tablaDesdeLectura(filas: readonly Record<string, unknown>[], fec
     ...filas.map((f) => COLUMNAS_LECTURA.map((c) => (c === "fecha" ? texto(f[c]) || fecha : texto(f[c])))),
   ];
 }
+
+/** Tabla del Excel de una lectura con plantilla: encabezados = columnas de la plantilla. */
+export function tablaDePlantilla(columnas: string[], filas: Record<string, string>[]): string[][] {
+  return [columnas, ...filas.map((f) => columnas.map((c) => f[c] ?? ""))];
+}
+
+/** Nombre de archivo sin tildes, espacios ni símbolos (algunos teléfonos los cambian al guardar). */
+export function nombreArchivo(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "documento";
+}

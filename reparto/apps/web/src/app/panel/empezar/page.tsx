@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { modoApp } from "@/lib/configuracion";
 import { clienteServidor } from "@/lib/supabase/servidor";
 import { FormularioEmpezar } from "./formulario";
 
@@ -11,11 +12,14 @@ export default async function Empezar({ searchParams }: Props) {
   if (!user) redirect("/entrar");
   const { data: perfil } = await supabase.from("usuarios").select("id").eq("id", user.id).maybeSingle();
 
+  // Modo lector: solo los datos personales (no hay empresas).
+  const lector = modoApp() === "lector";
+  if (lector && perfil) redirect("/lector");
   // Con datos ya guardados solo se puede crear otra empresa.
-  const modo = perfil ? "empresa" : pedido === "perfil" ? "perfil" : "completo";
+  const modo = lector ? "perfil" : perfil ? "empresa" : pedido === "perfil" ? "perfil" : "completo";
   return (
     <main className="contenedor angosto">
-      <FormularioEmpezar modo={modo} correo={user.email ?? ""} />
+      <FormularioEmpezar modo={modo} correo={user.email ?? ""} lector={lector} />
     </main>
   );
 }

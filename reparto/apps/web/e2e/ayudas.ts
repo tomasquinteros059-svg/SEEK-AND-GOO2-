@@ -32,5 +32,5 @@ export async function entrar(page: Page, correo: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Escribe el código" })).toBeVisible();
   await page.getByLabel("Código").fill(await codigoDe(correo));
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.waitForURL(/\/panel/);
+  await page.waitForURL(/\/(panel|lector)/);
 }

@@ -97,10 +97,12 @@ jobs:
           CORREO_CONTACTO: ${{ vars.CORREO_CONTACTO }}
           CORREO_REMITENTE: ${{ vars.CORREO_REMITENTE }}
           NOMINATIM_URL: ${{ vars.NOMINATIM_URL }}
+          # Sin valor = modo lector (solo leer documentos y crear Excel). «reparto» muestra todo lo de Reparto.
+          MODO: ${{ vars.MODO }}
         run: |
           # Solo las que tienen valor. El archivo vive en la carpeta temporal del runner y se borra al terminar.
           node -e '
-            const nombres = ["RESEND_API_KEY","GOOGLE_GEOCODING_KEY","GEOCODER","CORREO_CONTACTO","CORREO_REMITENTE","NOMINATIM_URL"];
+            const nombres = ["RESEND_API_KEY","GOOGLE_GEOCODING_KEY","GEOCODER","CORREO_CONTACTO","CORREO_REMITENTE","NOMINATIM_URL","MODO"];
             const datos = Object.fromEntries(nombres.filter((n) => process.env[n]).map((n) => [n, process.env[n]]));
             require("fs").writeFileSync(process.env.RUNNER_TEMP + "/claves.json", JSON.stringify(datos));
             console.log("claves con valor:", Object.keys(datos).join(", ") || "ninguna");

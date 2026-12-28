@@ -1,7 +1,7 @@
 // Renueva la sesión en cada visita y protege /panel: sin sesión, se va a /entrar.
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { supabaseClave, supabaseConfigurado, supabaseUrl } from "./lib/configuracion";
+import { modoApp, supabaseClave, supabaseConfigurado, supabaseUrl } from "./lib/configuracion";
 
 export async function proxy(request: NextRequest) {
   let respuesta = NextResponse.next({ request });
@@ -19,8 +19,19 @@ export async function proxy(request: NextRequest) {
     },
   });
 
+  const ruta = request.nextUrl.pathname;
+  // En modo lector, Reparto queda oculto: solo se usa /panel/empezar para completar los datos.
+  const oculta = modoApp() === "lector" ? ruta.startsWith("/panel") && !ruta.startsWith("/panel/empezar")
+    : ruta.startsWith("/lector");
+  if (oculta) {
+    const destino = request.nextUrl.clone();
+    destino.pathname = modoApp() === "lector" ? "/lector" : "/panel";
+    destino.search = "";
+    return NextResponse.redirect(destino);
+  }
+
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && request.nextUrl.pathname.startsWith("/panel")) {
+  if (!data?.claims && (ruta.startsWith("/panel") || ruta.startsWith("/lector"))) {
     const destino = request.nextUrl.clone();
     destino.pathname = "/entrar";
     destino.search = "";

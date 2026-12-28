@@ -166,3 +166,16 @@ details.tarjeta > summary { cursor: pointer; min-height: 32px; list-style-positi
 .galeria img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
 .campo textarea { border-radius: 10px; border: 1px solid var(--linea); background: var(--superficie); color: var(--tinta); padding: 10px 12px; font: 400 1.0625rem var(--fuente-texto); }
 .chip + .chip { margin-left: 6px; }
+
+/* --- Modo lector --- */
+.enlace-barra { color: var(--marca-tinta); font-weight: 700; text-decoration: none; }
+.enlace-barra:hover { text-decoration: underline; }
+.lector-columnas { min-height: 180px; resize: vertical; }
+.tabla-editable td { padding: 2px; }
+.tabla-editable input {
+  width: 100%; min-width: 8rem; min-height: 40px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--tinta); padding: 0 8px; font: inherit;
+}
+.tabla-editable input:hover { border-color: var(--linea); }
+.tabla-editable input:focus { border-color: var(--marca); outline: none; background: var(--superficie); }
+@media (max-width: 640px) { .barra { flex-wrap: wrap; } .apagado-claro { display: none; } }

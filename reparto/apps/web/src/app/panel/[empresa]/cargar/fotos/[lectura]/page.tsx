@@ -5,7 +5,7 @@ import { clienteServidor } from "@/lib/supabase/servidor";
 import { hoyEnChile } from "@/lib/fechas";
 import { cargaDesdeLectura, descartarLectura, reintentarLectura } from "../../../acciones";
 import { DescargarExcel } from "@/components/descargar-excel";
-import { Esperar } from "./esperar";
+import { Esperar } from "@/components/esperar-lectura";
 
 type Props = { params: Promise<{ empresa: string; lectura: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
