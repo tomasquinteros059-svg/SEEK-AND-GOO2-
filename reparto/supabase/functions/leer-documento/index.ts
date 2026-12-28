@@ -7,6 +7,7 @@
 // Baja las fotos del bucket privado `lecturas`, pregunta a la IA (o usa el modo simulado si no hay
 // clave) y guarda las filas en la lectura. NUNCA crea entregas: eso pasa por la vista previa del panel.
 import { costo, leerRespuesta, leerSimulado, MODELO_POR_OMISION, peticion, type Foto, type Lectura } from "../_compartido/leer-documento.ts";
+import { leerRespuestaPlantilla, leerSimuladoPlantilla, peticionPlantilla, type LecturaPlantilla, type Plantilla } from "../_compartido/leer-plantilla.ts";
 
 const URL_BASE = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
 const SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -39,8 +40,9 @@ async function rest<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
 type FilaLectura = {
   id: string; empresa_id: string; creada_por: string | null; estado: string; fotos: string[]; nota: string | null;
   intentos: number; tipo_documento: string | null; filas: unknown; avisos: unknown; error: string | null;
+  modo: string; plantilla_id: string | null; plantilla: string | null; columnas: string[] | null;
 };
-const COLUMNAS = "id,empresa_id,creada_por,estado,fotos,nota,intentos,tipo_documento,filas,avisos,error";
+const COLUMNAS = "id,empresa_id,creada_por,estado,fotos,nota,intentos,tipo_documento,filas,avisos,error,modo,plantilla_id,plantilla,columnas";
 
 function hoyChile(): string {
   const p = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(new Date());
@@ -64,19 +66,45 @@ async function bajarFoto(ruta: string): Promise<Foto | null> {
 // deno-lint-ignore no-explicit-any
 type Cliente = any;
 
-async function preguntarIA(fotos: Foto[], contexto: { empresa: string; hoy: string; nota: string | null }) {
+async function llamar(cuerpo: Record<string, unknown>): Promise<Cliente> {
   const { default: Anthropic } = await import("npm:@anthropic-ai/sdk@1.3.0");
-  const cliente: Cliente = new Anthropic({ apiKey: CLAVE_IA, timeout: 120_000, maxRetries: 1 });
-  const cuerpo = peticion(fotos, contexto, MODELO);
-  let r: Cliente;
+  const cliente: Cliente = new Anthropic({ apiKey: CLAVE_IA, timeout: 300_000, maxRetries: 1 });
   try {
     // Si la IA declina por sus filtros de seguridad, el servidor reintenta con otro modelo.
-    r = await cliente.beta.messages.create({ ...cuerpo, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
+    return await cliente.beta.messages.create({ ...cuerpo, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
   } catch (e) {
     if (!(e instanceof Anthropic.BadRequestError)) throw e;
-    r = await cliente.messages.create(cuerpo);  // por si la cuenta no tiene ese beta
+    return await cliente.messages.create(cuerpo);  // por si la cuenta no tiene ese beta
   }
+}
+
+/** Modo lector: llena la plantilla elegida, o la que elija la IA entre las de la persona. */
+async function leerConPlantilla(l: FilaLectura, fotos: Foto[], hoy: string) {
+  const filtro = l.modo === "plantilla" ? `id=eq.${l.plantilla_id}` : `usuario_id=eq.${l.creada_por}`;
+  const plantillas = await rest<Plantilla[]>(`plantillas?${filtro}&select=id,nombre,descripcion,columnas&order=nombre&limit=30`);
+  if (plantillas.length === 0) throw new Error("La plantilla ya no existe. Elige otra y vuelve a subir el documento.");
+  if (!CLAVE_IA) return { lectura: leerSimuladoPlantilla(plantillas, fotos.length, hoy), uso: undefined, modelo: "simulado" };
+  const r = await llamar(peticionPlantilla(fotos, plantillas, { hoy, nota: l.nota }, MODELO));
+  const lectura: LecturaPlantilla | null = leerRespuestaPlantilla(r, plantillas);
+  if (!lectura) throw new Error("No pude leer el documento. Prueba con fotos más nítidas.");
+  return { lectura, uso: r.usage as { input_tokens: number; output_tokens: number }, modelo: String(r.model ?? MODELO) };
+}
+
+async function preguntarIA(fotos: Foto[], contexto: { empresa: string; hoy: string; nota: string | null }) {
+  const r = await llamar(peticion(fotos, contexto, MODELO));
   return { lectura: leerRespuesta(r), uso: r.usage as { input_tokens: number; output_tokens: number }, modelo: String(r.model ?? MODELO) };
+}
+
+function auditar(empresa: string, id: string, fotos: number, resultado: unknown, modelo: string, uso?: { input_tokens: number; output_tokens: number }) {
+  return rest("acciones_asistente", {
+    method: "POST", headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({
+      empresa_id: empresa, agente: "lecturas", herramienta: "leer_documento",
+      datos: { lectura_id: id, fotos }, resultado,
+      modelo, tokens_entrada: uso?.input_tokens ?? null, tokens_salida: uso?.output_tokens ?? null, costo_usd: costo(modelo, uso),
+      modo: CLAVE_IA ? "ia" : "simulado",
+    }),
+  }).catch((e) => console.error("leer-documento: auditoría", e));
 }
 
 /** Toma la lectura (solo si está pendiente: nunca dos veces a la vez) y la lee. */
@@ -94,6 +122,19 @@ async function leer(id: string): Promise<FilaLectura | null> {
     const fotos = (await Promise.all(l.fotos.map(bajarFoto))).filter((f): f is Foto => f !== null);
     if (fotos.length === 0) throw new Error("No encontré las fotos. Vuelve a subirlas.");
     const contexto = { empresa: empresa?.nombre ?? "", hoy: hoyChile(), nota: l.nota };
+
+    if (l.modo !== "entregas") {
+      const x = await leerConPlantilla(l, fotos, contexto.hoy);
+      if (x.lectura.filas.length === 0 && x.lectura.avisos.length === 0) x.lectura.avisos.push("No encontré datos para la plantilla en el documento.");
+      const cambios = {
+        estado: "lista", plantilla_id: x.lectura.plantilla.id, plantilla: x.lectura.plantilla.nombre, columnas: x.lectura.columnas,
+        filas: x.lectura.filas, avisos: x.lectura.avisos, modelo: x.modelo, costo_usd: costo(x.modelo, x.uso), error: null,
+        actualizada_en: new Date().toISOString(),
+      };
+      await rest(`lecturas?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(cambios) });
+      await auditar(l.empresa_id, id, fotos.length, { plantilla: x.lectura.plantilla.nombre, filas: x.lectura.filas.length, avisos: x.lectura.avisos }, x.modelo, x.uso);
+      return { ...l, ...cambios };
+    }
 
     let lectura: Lectura | null;
     let uso: { input_tokens: number; output_tokens: number } | undefined;
@@ -114,15 +155,7 @@ async function leer(id: string): Promise<FilaLectura | null> {
       modelo, costo_usd: costo(modelo, uso), error: null, actualizada_en: new Date().toISOString(),
     };
     await rest(`lecturas?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(cambios) });
-    await rest("acciones_asistente", {
-      method: "POST", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({
-        empresa_id: l.empresa_id, agente: "lecturas", herramienta: "leer_documento",
-        datos: { lectura_id: id, fotos: fotos.length }, resultado: { tipo_documento: lectura.tipo_documento, filas: lectura.filas.length, avisos: lectura.avisos },
-        modelo, tokens_entrada: uso?.input_tokens ?? null, tokens_salida: uso?.output_tokens ?? null, costo_usd: costo(modelo, uso),
-        modo: CLAVE_IA ? "ia" : "simulado",
-      }),
-    }).catch((e) => console.error("leer-documento: auditoría", e));
+    await auditar(l.empresa_id, id, fotos.length, { tipo_documento: lectura.tipo_documento, filas: lectura.filas.length, avisos: lectura.avisos }, modelo, uso);
     return { ...l, ...cambios };
   } catch (e) {
     const agotado = l.intentos + 1 >= 3;
@@ -136,7 +169,9 @@ async function leer(id: string): Promise<FilaLectura | null> {
   }
 }
 
-const publico = (l: FilaLectura) => ({ id: l.id, estado: l.estado, tipo_documento: l.tipo_documento, filas: l.filas, avisos: l.avisos, error: l.error });
+const publico = (l: FilaLectura) => ({
+  id: l.id, estado: l.estado, tipo_documento: l.tipo_documento, plantilla: l.plantilla, columnas: l.columnas, filas: l.filas, avisos: l.avisos, error: l.error,
+});
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
