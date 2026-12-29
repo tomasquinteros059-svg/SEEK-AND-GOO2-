@@ -436,3 +436,6 @@ verify_jwt = false
 
 [functions.leer-documento]
 verify_jwt = false
+
+[functions.preguntar]
+verify_jwt = false

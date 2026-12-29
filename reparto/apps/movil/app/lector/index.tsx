@@ -37,6 +37,7 @@ export default function InicioLector() {
         <Texto apagado>{usuario ? `Hola, ${usuario.nombre.split(" ")[0]}. ` : ""}Saca fotos de una factura, guía o lista y la IA la pasa a tu Excel.</Texto>
         {error ? <Aviso tipo="error">{error}</Aviso> : null}
         <Boton texto="Leer un documento" onPress={() => router.push("/lector/nuevo")} />
+        <Boton texto="Preguntar a la IA" onPress={() => router.push("/lector/chat")} />
         <Boton secundario texto="Mis plantillas" onPress={() => router.push("/lector/plantillas")} />
 
         <Tarjeta>

@@ -68,3 +68,25 @@ export async function borrarPlantilla(id: string) {
 export const fechaCorta = (iso: string) => new Date(iso).toLocaleString("es-CL", {
   timeZone: "America/Santiago", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 });
+
+export type MensajeChat = { id: string; rol: "usuario" | "asistente"; texto: string; creado_en: string };
+
+export async function misMensajes(): Promise<MensajeChat[]> {
+  const { data } = await supabase.from("mensajes_chat").select("id, rol, texto, creado_en").order("creado_en", { ascending: false }).limit(60);
+  return ((data ?? []) as MensajeChat[]).reverse();
+}
+
+/** Pregunta a la IA sobre mis datos. Devuelve la respuesta o lanza un error para mostrar. */
+export async function preguntar(pregunta: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("preguntar", { body: { pregunta } });
+  if (error) {
+    const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    throw new Error((cuerpo as { error?: string } | null)?.error ?? "No pude preguntar. Revisa la señal.");
+  }
+  return (data as { respuesta: string }).respuesta;
+}
+
+export async function borrarConversacion() {
+  const { data } = await supabase.auth.getUser();
+  if (data.user) await supabase.from("mensajes_chat").delete().eq("usuario_id", data.user.id);
+}

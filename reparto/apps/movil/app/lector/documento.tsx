@@ -72,6 +72,7 @@ export default function VerDocumento() {
           <>
             <Texto negrita>{d.filas.length} {d.filas.length === 1 ? "fila leída" : "filas leídas"}</Texto>
             <Boton texto="Compartir Excel" onPress={() => void compartir()} ocupado={ocupado} deshabilitado={d.filas.length === 0} />
+            <Boton secundario texto="Preguntar a la IA sobre mis datos" onPress={() => router.push("/lector/chat")} />
             {d.avisos.length > 0 ? (
               <Tarjeta>
                 <Texto negrita>Revisa esto</Texto>

@@ -79,4 +79,17 @@ test("Sofía entra, lee una factura con dos fotos, baja el Excel y crea una plan
   await page.getByLabel("Columnas del Excel, una por línea").fill("N° boleta\nComercio\nTotal");
   await page.getByRole("button", { name: "Crear plantilla" }).click();
   await expect(page.getByText("N° boleta · Comercio · Total")).toBeVisible();
+
+  // Chat con la IA sobre sus datos (modo simulado: cuenta lo leído).
+  await page.getByRole("button", { name: "Volver" }).click();
+  await page.getByRole("button", { name: "Preguntar a la IA" }).click();
+  await expect(page.getByText("Por ejemplo:")).toBeVisible();
+  await page.getByLabel("Tu pregunta").fill("¿Cuánto suman mis facturas?");
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByText(/Modo simulado.*1 documento leído con 4 filas \(Factura\)/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Volver" }).click();
+  await page.getByRole("button", { name: "Preguntar a la IA" }).click();
+  await expect(page.getByText("¿Cuánto suman mis facturas?")).toBeVisible();  // la conversación queda guardada
+  await page.getByRole("button", { name: "Borrar conversación" }).click();
+  await expect(page.getByText("Por ejemplo:")).toBeVisible();
 });

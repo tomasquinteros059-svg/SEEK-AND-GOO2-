@@ -24,6 +24,7 @@ Cambio del 29 de diciembre: «Escan, sin términos y privacidad, solo haremos un
 | Leer | Elige la plantilla, o «Que la IA elija» entre las suyas. Saca de 1 a 10 fotos, por ejemplo varias páginas o varias boletas, y toca **Leer documento**. |
 | Revisar | Ve lo leído fila por fila y las dudas de la IA en «Revisa esto». En la web puede **corregir celdas, agregar o quitar filas** y guardar. |
 | Excel | En la web, **Descargar Excel**. En el celular, **Compartir Excel** (WhatsApp, correo, Drive…). Las columnas son las de la plantilla. |
+| Preguntar | En la app, **Preguntar a la IA**: un chat para preguntar sobre los datos de sus documentos leídos («¿cuánto suman mis facturas de diciembre?», «¿qué proveedor se repite más?»). La IA responde solo con esos datos y, si algo no está, lo dice. La conversación queda guardada y se puede borrar. |
 
 **Privacidad:** cada persona ve solo sus documentos y sus plantillas.
 
@@ -41,6 +42,7 @@ Si en GitHub → Settings → Variables ya existen `APP_NOMBRE` o `APP_ID` con l
 4. App: el modo lector también viene por omisión. Para compilar Reparto completo, usa `EXPO_PUBLIC_MODO=reparto`.
 
 ## Costo
+- **Chat:** Claude Sonnet 5.5 (se cambia con `MODELO_CHAT` en los Secrets de Supabase). Cada pregunta lleva los datos de sus documentos, hasta unos 100 mil tokens (los más recientes). Con pocos documentos cuesta menos de USD 0,01 por pregunta; con muchos, hasta unos USD 0,20. Las preguntas seguidas usan la caché y cuestan cerca de 10 veces menos en esa parte. El tope es de 150 preguntas por persona al día.
 - Claude Sonnet 5.5, unos **USD 0,01 a 0,02 por foto** (≈ $10–20 CLP). Un documento de 3 páginas cuesta unos USD 0,05.
 - Con «Que la IA elija» cuesta casi lo mismo: va en la misma llamada.
 - **Tope de seguridad:** 300 documentos por persona cada 24 horas (`tope_lecturas_diario`).
@@ -54,6 +56,7 @@ Si en GitHub → Settings → Variables ya existen `APP_NOMBRE` o `APP_ID` con l
 5. [ ] Corrige una celda, toca **Guardar cambios**, recarga la página: el cambio sigue ahí. **Descargar Excel** abre en Excel o en Google Sheets.
 6. [ ] En el **celular** (Android o iPhone): entra, lee un documento con 2 fotos, toca **Compartir Excel** y mándalo por WhatsApp.
 7. [ ] Entra con **otra cuenta**: no ve tus documentos ni tus plantillas.
+8. [ ] Con la clave configurada, en **Preguntar a la IA** pregunta «¿cuánto suman los totales de mis facturas?»: la suma calza con el Excel y dice de qué documentos salió. Pregunta algo que no está (por ejemplo «¿cuánto gasté en bencina?») y responde que no aparece en tus datos.
 
 ## Pendiente
 - **Ícono:** la APK usa el ícono de Reparto. Si tienes uno de Escan, se reemplaza en `apps/movil/assets/`.
@@ -67,5 +70,6 @@ Si en GitHub → Settings → Variables ya existen `APP_NOMBRE` o `APP_ID` con l
 - **Espacio personal:** cada persona tiene una «empresa» propia marcada `{"personal": true}`. Así se reutilizan las reglas de acceso, las fotos privadas y el tope de gasto.
 - **IA:** `supabase/functions/_compartido/leer-plantilla.ts`. Las columnas van en el esquema con claves cortas (c1, c2…) y su nombre real en la descripción, y la salida es JSON con esquema estricto. El texto del documento se trata como dato, nunca como instrucción.
 - **Web:** `apps/web/src/app/lector/`. La variable de servidor `MODO` se lee en cada visita, sin volver a compilar.
+- **Chat:** función `supabase/functions/preguntar` (lógica en `_compartido/preguntar.ts`) y tabla `mensajes_chat` (`20261229000000_chat.sql`). Los datos van en el mensaje de sistema, con caché, y se tratan como datos, nunca como instrucciones.
 - **App:** `apps/movil/app/lector/`. El Excel se arma en el teléfono (`write-excel-file`) y se comparte con `expo-sharing`.
 - **Pruebas de punta a punta:** el modo lector y Reparto completo se prueban los dos, cada uno en su servidor.
