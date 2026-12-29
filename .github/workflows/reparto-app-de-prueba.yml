@@ -6,6 +6,10 @@
 name: Escan · APK de Android
 
 on:
+  # Pedir una APK desde cualquier rama: cambiar el archivo armar-apk.txt y subirlo.
+  # (El botón «Run workflow» de GitHub solo aparece cuando este archivo está en la rama principal.)
+  push:
+    paths: ["reparto/apps/movil/armar-apk.txt"]
   workflow_dispatch:
     inputs:
       plataforma:
@@ -54,4 +58,4 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: reparto
       - name: Encargar la compilación a Expo
-        run: npx eas-cli@25.3.0 build --profile "${{ inputs.tipo }}" --platform "${{ inputs.plataforma }}" --non-interactive --no-wait
+        run: npx eas-cli@25.3.0 build --profile "${{ inputs.tipo || 'preview' }}" --platform "${{ inputs.plataforma || 'android' }}" --non-interactive --no-wait

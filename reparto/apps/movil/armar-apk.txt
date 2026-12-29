@@ -1,0 +1,4 @@
+Cambiar este archivo y subirlo a GitHub arma una APK de Escan (Android, preview) en Expo.
+La APK aparece en expo.dev → proyecto → Builds.
+
+Pedido: 29-12-2026, primera APK de Escan.
