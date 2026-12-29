@@ -53,7 +53,8 @@ export default function Registro() {
       nombre: yaRegistrado ? usuario!.nombre : nombre,
       telefono: yaRegistrado ? usuario!.telefono : telefono,
       tieneLicencia: Boolean(licencia),
-      aceptaTerminos: yaRegistrado || acepta,
+      // Escan (modo lector): sin Términos ni Privacidad.
+      aceptaTerminos: yaRegistrado || acepta || MODO === "lector",
     });
     const venceIso = vence.trim() ? normalizarFecha(vence) : null;
     const malos: Record<string, string> = r.ok ? {} : { ...(r.errores as Record<string, string>) };
@@ -69,7 +70,7 @@ export default function Registro() {
           id, nombre: r.datos.nombre, telefono: r.datos.telefono, correo: (sesion.user.email ?? "").toLowerCase(),
         });
         if (e && e.code !== "23505") throw new Error(e.message);
-        await supabase.from("consentimientos").insert([
+        if (MODO === "reparto") await supabase.from("consentimientos").insert([
           { usuario_id: id, tipo: "terminos", version: VERSION_LEGAL },
           { usuario_id: id, tipo: "privacidad", version: VERSION_LEGAL },
         ]);
@@ -117,7 +118,7 @@ export default function Registro() {
           <Boton secundario texto={camion ? "Cambiar foto" : "Agregar foto"} onPress={() => void elegir("camion", "galeria")} />
         </Tarjeta>
       )}
-      {!yaRegistrado && (
+      {!yaRegistrado && MODO === "reparto" && (
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: acepta }}
@@ -135,7 +136,7 @@ export default function Registro() {
           </View>
         </Pressable>
       )}
-      {!yaRegistrado && urlPanel ? (
+      {!yaRegistrado && MODO === "reparto" && urlPanel ? (
         <View style={e.fila}>
           <View style={e.mitad}><Boton secundario texto="Ver Términos" onPress={() => void Linking.openURL(`${urlPanel}/legal/terminos`)} /></View>
           <View style={e.mitad}><Boton secundario texto="Ver Privacidad" onPress={() => void Linking.openURL(`${urlPanel}/legal/privacidad`)} /></View>

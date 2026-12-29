@@ -39,7 +39,9 @@ test("Sofía entra, lee una factura con dos fotos, baja el Excel y crea una plan
   await expect(page.getByText("¿Cómo vas a usar la app?")).toHaveCount(0);
   await page.getByLabel("Nombre y apellido").fill("Sofía Muñoz");
   await page.getByLabel("Teléfono").fill("9 7777 7777");
-  await page.getByRole("checkbox").click();
+  // Escan: sin Términos ni Privacidad.
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByText(/Términos/)).toHaveCount(0);
   await page.getByText("Crear mi cuenta").click();
 
   await expect(page.getByText("Leer documentos")).toBeVisible({ timeout: 20_000 });

@@ -1,4 +1,5 @@
-// Configuración de la app móvil (conductor y receptor), para Android e iPhone.
+// Configuración de la app móvil. Por omisión es Escan (lector de documentos, APK de Android);
+// con EXPO_PUBLIC_MODO=reparto es la app de Reparto (conductor y receptor).
 //
 // LA APP AÚN NO TIENE NOMBRE. Por eso el nombre y el identificador vienen de
 // variables, con un valor provisorio. Cambiar el NOMBRE visible es gratis;
@@ -6,8 +7,10 @@
 // puede: se elige una vez, antes de la primera subida a Google Play / App Store.
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
-const nombre = process.env.APP_NOMBRE ?? "Reparto";
-const id = process.env.APP_ID ?? "cl.reparto.app";
+// Escan (modo lector, por omisión): solo lee documentos y crea Excel. Se publica solo como APK de Android.
+const lector = process.env.EXPO_PUBLIC_MODO !== "reparto";
+const nombre = process.env.APP_NOMBRE ?? (lector ? "Escan" : "Reparto");
+const id = process.env.APP_ID ?? (lector ? "cl.escan.app" : "cl.reparto.app");
 const proyectoEas = process.env.EAS_PROJECT_ID;
 const dueno = process.env.EXPO_OWNER;
 const marca = "#143b5c";
@@ -35,6 +38,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: id,
+    // Escan no usa la ubicación: se bloquea el permiso que trae expo-location (lo usa Reparto).
+    ...(lector ? { blockedPermissions: ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"] } : {}),
     adaptiveIcon: {
       backgroundColor: marca,
       foregroundImage: "./assets/android-icon-foreground.png",
@@ -56,8 +61,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-image-picker",
       {
-        cameraPermission: "La cámara se usa para fotografiar tu licencia y la guía firmada de cada entrega.",
-        photosPermission: "Tus fotos se usan para elegir la imagen de tu licencia o documentos.",
+        cameraPermission: lector ? "La cámara se usa para fotografiar los documentos que quieres pasar a Excel."
+          : "La cámara se usa para fotografiar tu licencia y la guía firmada de cada entrega.",
+        photosPermission: lector ? "Tus fotos se usan para elegir los documentos que quieres pasar a Excel."
+          : "Tus fotos se usan para elegir la imagen de tu licencia o documentos.",
         microphonePermission: false,
       },
     ],

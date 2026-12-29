@@ -1,4 +1,4 @@
-# Modo lector: leer documentos y crear Excel
+# Escan: leer documentos y crear Excel
 
 Pedido del cliente (28 de diciembre de 2026): «necesito que esta app solo sea lector de documentos y creación de Excel».
 
@@ -8,18 +8,31 @@ Decisiones:
 - **Dónde se usa:** app (Android y iPhone) y página web.
 - **Cuentas:** cada persona tiene la suya y entra con un código al correo.
 
+Cambio del 29 de diciembre: «Escan, sin términos y privacidad, solo haremos una APK».
+- **Nombre:** la app se llama **Escan** (paquete de Android `cl.escan.app`).
+- **Sin Términos ni Privacidad:** la app no los pide al crear la cuenta.
+- **Solo APK de Android:** la página web y el iPhone quedan en el código, pero no se publican.
+- **Permisos:** Escan solo pide la cámara y las fotos. El de ubicación queda bloqueado.
+
 **Estado:** construido y probado aquí en modo simulado. Para que lea fotos de verdad falta la clave de IA en Supabase (ver «Configurar»).
 
 ## Cómo funciona
 | Paso | Qué hace la persona |
 |---|---|
-| Entrar | Escribe su correo, recibe un código de 6 dígitos y completa nombre y teléfono. |
+| Entrar | Escribe su correo, recibe un código de 6 dígitos y completa nombre y teléfono (sin Términos ni Privacidad). |
 | Plantillas | Cada plantilla es un tipo de documento con las columnas del Excel, una por línea, y una ayuda opcional para la IA (por ejemplo «una fila por producto»). Al entrar por primera vez trae tres de ejemplo: **Factura**, **Guía de despacho** y **Lista de pedidos**. Se pueden cambiar o borrar (hasta 30 por persona y 40 columnas cada una). |
 | Leer | Elige la plantilla, o «Que la IA elija» entre las suyas. Saca de 1 a 10 fotos, por ejemplo varias páginas o varias boletas, y toca **Leer documento**. |
 | Revisar | Ve lo leído fila por fila y las dudas de la IA en «Revisa esto». En la web puede **corregir celdas, agregar o quitar filas** y guardar. |
 | Excel | En la web, **Descargar Excel**. En el celular, **Compartir Excel** (WhatsApp, correo, Drive…). Las columnas son las de la plantilla. |
 
 **Privacidad:** cada persona ve solo sus documentos y sus plantillas.
+
+## Armar la APK
+1. En expo.dev → proyecto → **Environment variables**, ambiente `preview`: `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY` (Supabase → Project Settings → API). Si ya estaban por la Fase 1, no hay que hacer nada.
+2. GitHub → Actions → **«Escan · APK de Android»** → Run workflow, con los valores por omisión: android y preview.
+3. En unos 15 a 20 minutos, la APK aparece en expo.dev → Builds. Desde ahí se descarga o se instala con el código QR. El celular pedirá permitir instalar apps de origen desconocido.
+
+Si en GitHub → Settings → Variables ya existen `APP_NOMBRE` o `APP_ID` con los valores de Reparto, bórralas o cámbialas a `Escan` y `cl.escan.app`.
 
 ## Configurar (una vez)
 1. **Supabase → Edge Functions → Secrets:** `ANTHROPIC_API_KEY`. Sin ella, la lectura queda en **modo simulado**: llena la plantilla con «Ejemplo 1, Ejemplo 2…» y lo avisa en pantalla.
@@ -34,7 +47,7 @@ Decisiones:
 - Cada lectura queda registrada con su costo (`acciones_asistente`), lo que sirve para cobrar por uso más adelante.
 
 ## Lista de aceptación (tu prueba)
-1. [ ] Entra en la web con tu correo: llega el código, completas tus datos y ves «Leer documentos». No aparece nada de entregas ni rutas.
+1. [ ] Instala la APK y entra con tu correo: llega el código, completas nombre y teléfono **sin casilla de Términos**, y ves «Leer documentos». La app se llama Escan y no pide ubicación.
 2. [ ] En **Plantillas** están Factura, Guía de despacho y Lista de pedidos. Crea una tuya, por ejemplo «Boleta» con N° boleta, Fecha, Comercio y Total.
 3. [ ] Con la clave configurada, lee **una factura real** con la plantilla Factura: una fila por producto, con el número y la fecha repetidos en cada fila.
 4. [ ] Lee **una lista escrita a mano** con «Que la IA elija»: elige Lista de pedidos, y lo dudoso sale en «Revisa esto».
@@ -43,8 +56,8 @@ Decisiones:
 7. [ ] Entra con **otra cuenta**: no ve tus documentos ni tus plantillas.
 
 ## Pendiente
-- **Nombre de la app:** sigue diciendo «Reparto». Cuando lo tengas, se cambia en `NEXT_PUBLIC_APP_NOMBRE` y en la configuración de la app (ícono, nombre en la tienda).
-- **Términos y privacidad:** hoy hablan de reparto. Hay que adaptarlos al lector y agregar que las fotos se envían a un proveedor de IA (Anthropic) para leerlas.
+- **Ícono:** la APK usa el ícono de Reparto. Si tienes uno de Escan, se reemplaza en `apps/movil/assets/`.
+- **Términos y privacidad:** quitados por decisión del cliente. Si algún día se publica en Google Play, la tienda exige una política de privacidad, y además las fotos se envían a un proveedor de IA (Anthropic) para leerlas.
 - **Corregir celdas en el celular:** hoy solo en la web. En el celular se ve lo leído y se comparte el Excel.
 - **PDF y varias hojas:** hoy solo fotos (JPG, PNG) y un Excel de una hoja. Leer PDF o juntar varios documentos en un solo Excel son cambios medianos.
 - **Cobro:** el costo por persona ya queda registrado; falta definir el precio y el medio de pago.

@@ -1,9 +1,9 @@
-# Reparto · arma la app de prueba en los servidores de Expo (EAS), para
-# instalarla en Android y iPhone. Se lanza a mano desde GitHub → Actions.
+# Escan · arma la APK de Android en los servidores de Expo (EAS).
+# Se lanza a mano desde GitHub → Actions. (iPhone queda disponible, pero no se usa.)
 #
 # Usa --no-wait: GitHub solo encarga el trabajo (menos de 2 minutos) y Expo
 # compila. El enlace para instalar aparece en expo.dev → Builds.
-name: Reparto · app de prueba
+name: Escan · APK de Android
 
 on:
   workflow_dispatch:
@@ -11,8 +11,8 @@ on:
       plataforma:
         description: "Para qué teléfonos"
         type: choice
-        options: [all, android, ios]
-        default: all
+        options: [android, ios, all]
+        default: android
       tipo:
         description: "preview = app de prueba instalable · development = versión para programar"
         type: choice
