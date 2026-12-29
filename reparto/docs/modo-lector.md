@@ -14,62 +14,63 @@ Cambio del 29 de diciembre: «Escan, sin términos y privacidad, solo haremos un
 - **Solo APK de Android:** la página web y el iPhone quedan en el código, pero no se publican.
 - **Permisos:** Escan solo pide la cámara y las fotos. El de ubicación queda bloqueado.
 
-**Estado:** construido y probado aquí en modo simulado. Para que lea fotos de verdad falta la clave de IA en Supabase (ver «Configurar»).
+Cambio del 29 de diciembre (2): la cuenta de Supabase quedó bloqueada por una factura pendiente, así que **Escan no usa Supabase**.
+- **Sin cuentas:** la app abre directo. Plantillas, documentos, fotos y chat se guardan **solo en el teléfono**. Si se desinstala la app o se cambia de teléfono, se pierden (por eso conviene compartir el Excel).
+- **IA:** un servidor pequeño en **Cloudflare** (plan gratis, `apps/escan-ia`) guarda la clave de la IA, lee las fotos y responde el chat. No guarda ningún dato.
+- **Corregir en el celular:** como ya no hay página web, se corrigen las celdas en la app.
+- La versión con Supabase (cuentas, web, Reparto) sigue en el código, sin tocar.
+
+**Estado:** construido y probado aquí en modo simulado (sin clave de IA).
 
 ## Cómo funciona
 | Paso | Qué hace la persona |
 |---|---|
-| Entrar | Escribe su correo, recibe un código de 6 dígitos y completa nombre y teléfono (sin Términos ni Privacidad). |
-| Plantillas | Cada plantilla es un tipo de documento con las columnas del Excel, una por línea, y una ayuda opcional para la IA (por ejemplo «una fila por producto»). Al entrar por primera vez trae tres de ejemplo: **Factura**, **Guía de despacho** y **Lista de pedidos**. Se pueden cambiar o borrar (hasta 30 por persona y 40 columnas cada una). |
-| Leer | Elige la plantilla, o «Que la IA elija» entre las suyas. Saca de 1 a 10 fotos, por ejemplo varias páginas o varias boletas, y toca **Leer documento**. |
-| Revisar | Ve lo leído fila por fila y las dudas de la IA en «Revisa esto». En la web puede **corregir celdas, agregar o quitar filas** y guardar. |
-| Excel | En la web, **Descargar Excel**. En el celular, **Compartir Excel** (WhatsApp, correo, Drive…). Las columnas son las de la plantilla. |
-| Preguntar | En la app, **Preguntar a la IA**: un chat para preguntar sobre los datos de sus documentos leídos («¿cuánto suman mis facturas de diciembre?», «¿qué proveedor se repite más?»). La IA responde solo con esos datos y, si algo no está, lo dice. La conversación queda guardada y se puede borrar. |
-
-**Privacidad:** cada persona ve solo sus documentos y sus plantillas.
+| Abrir | La app abre directo en «Leer documentos», sin cuenta, sin correo y sin Términos. |
+| Plantillas | Cada plantilla es un tipo de documento con las columnas del Excel, una por línea, y una ayuda opcional para la IA (por ejemplo «una fila por producto»). Trae tres de ejemplo: **Factura**, **Guía de despacho** y **Lista de pedidos**. Se pueden cambiar o borrar (hasta 30, con 40 columnas cada una). |
+| Leer | Elige la plantilla, o «Que la IA elija» entre las suyas. Saca de 1 a 10 fotos y toca **Leer documento**. Si falla (sin señal), el documento queda guardado con sus fotos y se reintenta con **Intentar de nuevo**. |
+| Revisar | Ve lo leído fila por fila y las dudas de la IA en «Revisa esto». Con **Corregir datos** cambia celdas, agrega o quita filas y guarda. |
+| Excel | **Compartir Excel** (WhatsApp, correo, Drive…). Las columnas son las de la plantilla. |
+| Preguntar | **Preguntar a la IA**: un chat sobre los datos de sus documentos («¿cuánto suman mis facturas de diciembre?», «¿qué proveedor se repite más?»). Responde solo con esos datos y, si algo no está, lo dice. La conversación queda en el teléfono y se puede borrar. |
 
 ## Armar la APK
-1. En expo.dev → proyecto → **Environment variables**, ambiente `preview`: `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY` (Supabase → Project Settings → API). Si ya estaban por la Fase 1, no hay que hacer nada.
-2. GitHub → Actions → **«Escan · APK de Android»** → Run workflow, con los valores por omisión: android y preview.
-3. En unos 15 a 20 minutos, la APK aparece en expo.dev → Builds. Desde ahí se descarga o se instala con el código QR. El celular pedirá permitir instalar apps de origen desconocido.
+Todo se hace con un botón de GitHub, que publica el servidor de IA en Cloudflare, anota su dirección en Expo y encarga la APK. Antes, una sola vez:
 
-Si en GitHub → Settings → Variables ya existen `APP_NOMBRE` o `APP_ID` con los valores de Reparto, bórralas o cámbialas a `Escan` y `cl.escan.app`.
+1. **Expo** ([expo.dev](https://expo.dev)): crea el proyecto `reparto` y un token en Account settings → Access tokens.
+2. **Cloudflare** ([dash.cloudflare.com](https://dash.cloudflare.com), plan gratis): copia el **Account ID** (aparece en Workers & Pages, a la derecha) y crea un token en My Profile → API Tokens → Create Token → plantilla **«Edit Cloudflare Workers»**. Si nunca has usado Workers, entra una vez a Workers & Pages para que te asigne tu subdominio `workers.dev`.
+3. **Clave de IA** ([platform.claude.com](https://platform.claude.com)): crea una API key y, en Billing → Limits, pon un **tope de gasto mensual** (por ejemplo USD 20).
+4. **GitHub** → Settings → Secrets and variables → Actions:
+   - **Secrets:** `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY` y, opcional, `ESCAN_CLAVE_APP` (cualquier texto largo inventado: solo las APK que la llevan pueden usar el servidor).
+   - **Variables:** `EAS_PROJECT_ID` (Project ID de Expo) y `EXPO_OWNER` (tu usuario de Expo).
 
-## Configurar (una vez)
-1. **Supabase → Edge Functions → Secrets:** `ANTHROPIC_API_KEY`. Sin ella, la lectura queda en **modo simulado**: llena la plantilla con «Ejemplo 1, Ejemplo 2…» y lo avisa en pantalla.
-2. GitHub → Actions → **«Reparto · migraciones (desarrollo)»** → Run workflow. Aplica las tablas nuevas y publica la función.
-3. Página web en Cloudflare: no hay que hacer nada, porque el modo lector es el que viene por omisión. Para volver a Reparto completo, agrega en GitHub → Settings → Variables la variable `MODO` con el valor `reparto`.
-4. App: el modo lector también viene por omisión. Para compilar Reparto completo, usa `EXPO_PUBLIC_MODO=reparto`.
+Después, para cada APK: GitHub → Actions → **«Escan · APK de Android»** → Run workflow (o cambia y sube `apps/movil/armar-apk.txt`). En 15 a 20 minutos aparece en expo.dev → proyecto → Builds, con enlace y código QR. El teléfono pedirá permitir apps de origen desconocido.
+
+Si en GitHub → Variables existen `APP_NOMBRE` o `APP_ID` con valores de Reparto, bórralas.
 
 ## Costo
-- **Chat:** Claude Sonnet 5.5 (se cambia con `MODELO_CHAT` en los Secrets de Supabase). Cada pregunta lleva los datos de sus documentos, hasta unos 100 mil tokens (los más recientes). Con pocos documentos cuesta menos de USD 0,01 por pregunta; con muchos, hasta unos USD 0,20. Las preguntas seguidas usan la caché y cuestan cerca de 10 veces menos en esa parte. El tope es de 150 preguntas por persona al día.
-- Claude Sonnet 5.5, unos **USD 0,01 a 0,02 por foto** (≈ $10–20 CLP). Un documento de 3 páginas cuesta unos USD 0,05.
-- Con «Que la IA elija» cuesta casi lo mismo: va en la misma llamada.
-- **Tope de seguridad:** 300 documentos por persona cada 24 horas (`tope_lecturas_diario`).
-- Cada lectura queda registrada con su costo (`acciones_asistente`), lo que sirve para cobrar por uso más adelante.
+- **Cloudflare:** gratis (100 mil llamadas al día).
+- **Leer:** Claude Sonnet 5.5, unos **USD 0,01 a 0,02 por foto** (≈ $10–20 CLP). Con «Que la IA elija» cuesta casi lo mismo.
+- **Chat:** Claude Sonnet 5.5. Cada pregunta lleva los datos de sus documentos (los más recientes, hasta unos 100 mil tokens): menos de USD 0,01 con pocos documentos y hasta unos USD 0,20 con muchos. Las preguntas seguidas usan la caché y cuestan cerca de 10 veces menos en esa parte.
+- **Frenos:** 6 lecturas y 10 preguntas por minuto por teléfono, y 60 por minuto entre todos. El tope de gasto real lo pones en platform.claude.com (paso 3).
+- Los modelos se cambian con las variables `MODELO_LECTURAS` y `MODELO_CHAT` del Worker.
 
 ## Lista de aceptación (tu prueba)
-1. [ ] Instala la APK y entra con tu correo: llega el código, completas nombre y teléfono **sin casilla de Términos**, y ves «Leer documentos». La app se llama Escan y no pide ubicación.
-2. [ ] En **Plantillas** están Factura, Guía de despacho y Lista de pedidos. Crea una tuya, por ejemplo «Boleta» con N° boleta, Fecha, Comercio y Total.
-3. [ ] Con la clave configurada, lee **una factura real** con la plantilla Factura: una fila por producto, con el número y la fecha repetidos en cada fila.
+1. [ ] Instala la APK: se llama Escan, abre directo en «Leer documentos» (sin correo ni Términos) y no pide ubicación. No aparece «Falta configurar el servidor».
+2. [ ] En **Mis plantillas** están Factura, Guía de despacho y Lista de pedidos. Crea una tuya, por ejemplo «Boleta» con N° boleta, Fecha, Comercio y Total.
+3. [ ] Lee **una factura real** con la plantilla Factura: una fila por producto, con el número y la fecha repetidos en cada fila. No dice «modo simulado».
 4. [ ] Lee **una lista escrita a mano** con «Que la IA elija»: elige Lista de pedidos, y lo dudoso sale en «Revisa esto».
-5. [ ] Corrige una celda, toca **Guardar cambios**, recarga la página: el cambio sigue ahí. **Descargar Excel** abre en Excel o en Google Sheets.
-6. [ ] En el **celular** (Android o iPhone): entra, lee un documento con 2 fotos, toca **Compartir Excel** y mándalo por WhatsApp.
-7. [ ] Entra con **otra cuenta**: no ve tus documentos ni tus plantillas.
-8. [ ] Con la clave configurada, en **Preguntar a la IA** pregunta «¿cuánto suman los totales de mis facturas?»: la suma calza con el Excel y dice de qué documentos salió. Pregunta algo que no está (por ejemplo «¿cuánto gasté en bencina?») y responde que no aparece en tus datos.
+5. [ ] **Corregir datos:** cambia una celda, guarda, cierra la app y ábrela: el cambio sigue ahí.
+6. [ ] **Compartir Excel** por WhatsApp: abre en Excel o en Google Sheets con las columnas de la plantilla.
+7. [ ] En **Preguntar a la IA**, pregunta «¿cuánto suman los totales de mis facturas?»: la suma calza con el Excel. Pregunta algo que no está («¿cuánto gasté en bencina?») y responde que no aparece en tus datos.
+8. [ ] Activa el modo avión y lee un documento: dice «Sin conexión». Quita el modo avión y toca **Intentar de nuevo**: lo lee.
 
 ## Pendiente
 - **Ícono:** la APK usa el ícono de Reparto. Si tienes uno de Escan, se reemplaza en `apps/movil/assets/`.
-- **Términos y privacidad:** quitados por decisión del cliente. Si algún día se publica en Google Play, la tienda exige una política de privacidad, y además las fotos se envían a un proveedor de IA (Anthropic) para leerlas.
-- **Corregir celdas en el celular:** hoy solo en la web. En el celular se ve lo leído y se comparte el Excel.
-- **PDF y varias hojas:** hoy solo fotos (JPG, PNG) y un Excel de una hoja. Leer PDF o juntar varios documentos en un solo Excel son cambios medianos.
-- **Cobro:** el costo por persona ya queda registrado; falta definir el precio y el medio de pago.
+- **Respaldo:** los datos viven solo en el teléfono. Si se quiere respaldo o usar varios teléfonos, hay que volver a una base de datos (Supabase u otra).
+- **Google Play:** si algún día se publica ahí, la tienda exige una política de privacidad (las fotos se envían a Anthropic para leerlas).
+- **PDF y varias hojas:** hoy solo fotos y un Excel de una hoja.
 
 ## Detalles técnicos
-- **Base de datos:** `supabase/migrations/20261228000000_lector.sql` crea `plantillas`, `mi_espacio()`, `crear_lectura` con plantilla y `guardar_filas_lectura`. Pruebas en `supabase/tests/database/lector.test.sql`.
-- **Espacio personal:** cada persona tiene una «empresa» propia marcada `{"personal": true}`. Así se reutilizan las reglas de acceso, las fotos privadas y el tope de gasto.
-- **IA:** `supabase/functions/_compartido/leer-plantilla.ts`. Las columnas van en el esquema con claves cortas (c1, c2…) y su nombre real en la descripción, y la salida es JSON con esquema estricto. El texto del documento se trata como dato, nunca como instrucción.
-- **Web:** `apps/web/src/app/lector/`. La variable de servidor `MODO` se lee en cada visita, sin volver a compilar.
-- **Chat:** función `supabase/functions/preguntar` (lógica en `_compartido/preguntar.ts`) y tabla `mensajes_chat` (`20261229000000_chat.sql`). Los datos van en el mensaje de sistema, con caché, y se tratan como datos, nunca como instrucciones.
-- **App:** `apps/movil/app/lector/`. El Excel se arma en el teléfono (`write-excel-file`) y se comparte con `expo-sharing`.
-- **Pruebas de punta a punta:** el modo lector y Reparto completo se prueban los dos, cada uno en su servidor.
+- **Servidor de IA:** `apps/escan-ia` (Cloudflare Workers). `POST /leer` y `POST /preguntar`; no guarda nada. Reutiliza la lógica de `supabase/functions/_compartido/leer-plantilla.ts` y `preguntar.ts`: columnas en el esquema con claves cortas (c1, c2…), salida JSON estricta, y el texto de los documentos se trata como dato, nunca como instrucción. Sin `ANTHROPIC_API_KEY` responde en modo simulado. Revisa todo lo que manda el teléfono (`src/revisar.ts`).
+- **App:** `apps/movil/src/lector.ts` guarda todo en AsyncStorage y las fotos en la carpeta de la app; `apps/movil/app/lector/` son las pantallas. El Excel se arma en el teléfono (`write-excel-file`) y se comparte con `expo-sharing`.
+- **Versión con Supabase:** tablas y funciones (`20261228000000_lector.sql`, `20261229000000_chat.sql`, `functions/preguntar`) y la web `apps/web/src/app/lector/` siguen en el código y en sus pruebas.
+- **Pruebas de punta a punta:** la app se prueba sin cuenta contra el servidor de IA en local (`wrangler dev`, modo simulado).

@@ -7,6 +7,8 @@ import { Aviso, Cargando, Pantalla, Texto, Titulo } from "../src/ui";
 
 export default function Inicio() {
   const { cargando, sesion, usuario, perfil } = useSesion();
+  // Escan: sin cuentas; los datos viven en el teléfono.
+  if (MODO === "lector") return <Redirect href="/lector" />;
   if (!supabaseConfigurado) {
     return (
       <Pantalla>
@@ -18,7 +20,6 @@ export default function Inicio() {
   }
   if (cargando) return <Cargando />;
   if (!sesion) return <Redirect href="/entrar" />;
-  if (MODO === "lector") return <Redirect href={usuario ? "/lector" : "/registro"} />;
   if (!usuario || !perfil) return <Redirect href="/registro" />;
   return <Redirect href="/principal" />;
 }

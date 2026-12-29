@@ -4,7 +4,7 @@ import { Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { medidas } from "@reparto/ui-tokens";
-import { miEspacio, misPlantillas, type Plantilla } from "../../src/lector";
+import { misPlantillas, type Plantilla } from "../../src/lector";
 import { usePaleta } from "../../src/tema";
 import { Aviso, Boton, Tarjeta, Texto, Titulo } from "../../src/ui";
 
@@ -13,7 +13,7 @@ export default function Plantillas() {
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [error, setError] = useState<string | null>(null);
   useFocusEffect(useCallback(() => {
-    void miEspacio().then(misPlantillas).then(setPlantillas).catch((e: Error) => setError(e.message));
+    void misPlantillas().then(setPlantillas).catch((e: Error) => setError(e.message));
   }, []));
 
   return (

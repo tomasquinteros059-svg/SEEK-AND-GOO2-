@@ -24,5 +24,7 @@ export default defineConfig({
   webServer: [
     { command: `node e2e/servir.cjs dist-web-reparto ${puerto}`, port: puerto, reuseExistingServer: false },
     { command: `node e2e/servir.cjs dist-web ${puertoLector}`, port: puertoLector, reuseExistingServer: false },
+    // Servidor de IA de Escan en local (sin clave de IA: modo simulado). La app se exporta apuntando aquí.
+    { command: "npx wrangler dev --port 8788 --ip 127.0.0.1", cwd: "../escan-ia", port: 8788, reuseExistingServer: false, timeout: 120_000 },
   ],
 });

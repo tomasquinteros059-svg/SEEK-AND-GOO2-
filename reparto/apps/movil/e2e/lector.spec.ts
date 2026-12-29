@@ -1,53 +1,25 @@
-// Modo lector en la app (versión web de Expo): entrar con el correo, leer un documento con dos fotos,
-// ver lo leído, bajar el Excel y crear una plantilla. Sin clave de IA, la función lee en modo simulado.
+// Escan en la app (versión web de Expo), sin cuentas: los datos quedan en el teléfono y la IA la pone
+// el servidor de Escan (apps/escan-ia, en local con `wrangler dev`). Sin clave de IA lee en modo simulado.
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
-const MAILPIT = process.env.E2E_MAILPIT_URL ?? "http://127.0.0.1:54324";
-const sello = Date.now().toString(36);
-const sofia = `sofia.app.${sello}@correo.cl`;
 const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
-
-async function codigoDe(correo: string): Promise<string> {
-  for (let i = 0; i < 40; i++) {
-    const r = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${correo}"`)}`)).json()) as { messages: { ID: string }[] };
-    if (r.messages.length) {
-      const m = (await (await fetch(`${MAILPIT}/api/v1/message/${r.messages[0]!.ID}`)).json()) as { Text: string };
-      const c = /\b(\d{6})\b/.exec(m.Text)?.[1];
-      if (c) return c;
-    }
-    await new Promise((x) => setTimeout(x, 500));
-  }
-  throw new Error(`No llegó el código a ${correo}`);
-}
 
 async function foto(page: Page, boton: string) {
   const [selector] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: boton, exact: true }).click()]);
   await selector.setFiles(path.join(__dirname, "guia-firmada.jpg"));
 }
 
-test("Sofía entra, lee una factura con dos fotos, baja el Excel y crea una plantilla", async ({ page }) => {
+test("abre directo, lee una factura, la corrige, baja el Excel, pregunta a la IA y crea una plantilla", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Correo").fill(sofia);
-  await page.getByText("Enviarme el código").click();
-  await page.getByLabel("Código").fill(await codigoDe(sofia));
-  await page.getByText("Entrar", { exact: true }).click();
-
-  // Sin elegir perfil de conductor: solo sus datos.
-  await expect(page.getByText("Tus datos")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("¿Cómo vas a usar la app?")).toHaveCount(0);
-  await page.getByLabel("Nombre y apellido").fill("Sofía Muñoz");
-  await page.getByLabel("Teléfono").fill("9 7777 7777");
-  // Escan: sin Términos ni Privacidad.
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await expect(page.getByText(/Términos/)).toHaveCount(0);
-  await page.getByText("Crear mi cuenta").click();
-
+  // Sin correo, sin cuenta y sin Términos: directo al lector.
   await expect(page.getByText("Leer documentos")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Tus documentos se guardan solo en este teléfono.", { exact: false })).toBeVisible();
   await expect(page.getByText("Todavía no has leído documentos.")).toBeVisible();
-  await page.getByRole("button", { name: "Leer un documento" }).click();
+  await expect(page.getByText(/Falta configurar el servidor/)).toHaveCount(0);
 
+  await page.getByRole("button", { name: "Leer un documento" }).click();
   await page.getByRole("radio", { name: "Factura" }).click();
   await foto(page, "Tomar foto");
   await foto(page, "Tomar otra foto");
@@ -57,18 +29,40 @@ test("Sofía entra, lee una factura con dos fotos, baja el Excel y crea una plan
 
   await expect(page.getByText("4 filas leídas")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Nota: Compra del lunes")).toBeVisible();
-  await expect(page.getByText(/Modo simulado/)).toBeVisible();
-  await expect(page.getByText("Fila 4")).toBeVisible();
+  await expect(page.getByText(/Modo simulado: no hay clave/)).toBeVisible();
+
+  // Corregir en el teléfono.
+  await page.getByRole("button", { name: "Corregir datos" }).click();
+  await page.getByLabel("Proveedor, fila 1").fill("Distribuidora Andes");
+  await page.getByRole("button", { name: "Quitar la fila 4" }).click();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados.")).toBeVisible();
+  await expect(page.getByText("3 filas leídas")).toBeVisible();
 
   const [descarga] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Compartir Excel" }).click()]);
   expect(descarga.suggestedFilename()).toBe(`factura-${hoy}.xlsx`);
   const { readSheet } = await import("read-excel-file/node");
   const hoja = await readSheet(await readFile(await descarga.path()));
-  expect(hoja).toHaveLength(5);
+  expect(hoja).toHaveLength(4);
   expect(hoja[0]).toEqual(["N° factura", "Fecha", "RUT emisor", "Proveedor", "Descripción", "Cantidad", "Precio unitario", "Total línea", "Total factura"]);
+  expect(hoja[1]![3]).toBe("Distribuidora Andes");
 
+  // Lo guardado sigue ahí al volver a abrir la app.
+  await page.goto("/");
+  await expect(page.getByText(/Factura · 3 filas/)).toBeVisible({ timeout: 20_000 });
+
+  // Chat con la IA sobre los datos (modo simulado: cuenta lo guardado en el teléfono).
+  await page.getByRole("button", { name: "Preguntar a la IA" }).click();
+  await expect(page.getByText("Por ejemplo:")).toBeVisible();
+  await page.getByLabel("Tu pregunta").fill("¿Cuánto suman mis facturas?");
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByText(/Modo simulado.*1 documento leído con 3 filas \(Factura\)/)).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Volver" }).click();
-  await expect(page.getByText(/Factura · 4 filas/)).toBeVisible();
+  await page.getByRole("button", { name: "Preguntar a la IA" }).click();
+  await expect(page.getByText("¿Cuánto suman mis facturas?")).toBeVisible();
+  await page.getByRole("button", { name: "Borrar conversación" }).click();
+  await expect(page.getByText("Por ejemplo:")).toBeVisible();
+  await page.getByRole("button", { name: "Volver" }).click();
 
   await page.getByRole("button", { name: "Mis plantillas" }).click();
   await page.getByRole("button", { name: "Nueva plantilla" }).click();
@@ -79,17 +73,4 @@ test("Sofía entra, lee una factura con dos fotos, baja el Excel y crea una plan
   await page.getByLabel("Columnas del Excel, una por línea").fill("N° boleta\nComercio\nTotal");
   await page.getByRole("button", { name: "Crear plantilla" }).click();
   await expect(page.getByText("N° boleta · Comercio · Total")).toBeVisible();
-
-  // Chat con la IA sobre sus datos (modo simulado: cuenta lo leído).
-  await page.getByRole("button", { name: "Volver" }).click();
-  await page.getByRole("button", { name: "Preguntar a la IA" }).click();
-  await expect(page.getByText("Por ejemplo:")).toBeVisible();
-  await page.getByLabel("Tu pregunta").fill("¿Cuánto suman mis facturas?");
-  await page.getByRole("button", { name: "Enviar" }).click();
-  await expect(page.getByText(/Modo simulado.*1 documento leído con 4 filas \(Factura\)/)).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Volver" }).click();
-  await page.getByRole("button", { name: "Preguntar a la IA" }).click();
-  await expect(page.getByText("¿Cuánto suman mis facturas?")).toBeVisible();  // la conversación queda guardada
-  await page.getByRole("button", { name: "Borrar conversación" }).click();
-  await expect(page.getByText("Por ejemplo:")).toBeVisible();
 });

@@ -1,8 +1,9 @@
-# Escan · arma la APK de Android en los servidores de Expo (EAS).
-# Se lanza a mano desde GitHub → Actions. (iPhone queda disponible, pero no se usa.)
-#
-# Usa --no-wait: GitHub solo encarga el trabajo (menos de 2 minutos) y Expo
-# compila. El enlace para instalar aparece en expo.dev → Builds.
+# Escan · arma la APK de Android, con un solo botón:
+#   1. publica el servidor de IA de Escan en Cloudflare (plan gratis) y le pone la clave de la IA;
+#   2. anota su dirección en Expo (variable EXPO_PUBLIC_ESCAN_SERVIDOR del ambiente preview);
+#   3. encarga la APK a Expo (--no-wait: GitHub tarda menos de 3 minutos; Expo compila en 15 a 20).
+# La APK aparece en expo.dev → proyecto → Builds. Escan no usa Supabase: los datos quedan en el teléfono.
+# Configuración paso a paso: reparto/docs/modo-lector.md («Armar la APK»).
 name: Escan · APK de Android
 
 on:
@@ -11,44 +12,45 @@ on:
   push:
     paths: ["reparto/apps/movil/armar-apk.txt"]
   workflow_dispatch:
-    inputs:
-      plataforma:
-        description: "Para qué teléfonos"
-        type: choice
-        options: [android, ios, all]
-        default: android
-      tipo:
-        description: "preview = app de prueba instalable · development = versión para programar"
-        type: choice
-        options: [preview, development]
-        default: preview
+
+concurrency:
+  group: escan-apk
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 defaults:
   run:
-    working-directory: reparto/apps/movil
+    working-directory: reparto
 
 jobs:
   armar:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
       EXPO_OWNER: ${{ vars.EXPO_OWNER }}
-      APP_NOMBRE: ${{ vars.APP_NOMBRE }}
-      APP_ID: ${{ vars.APP_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ESCAN_CLAVE_APP: ${{ secrets.ESCAN_CLAVE_APP }}
+      EAS: npx eas-cli@25.3.0
     steps:
       - name: Revisar que esté lo necesario
+        working-directory: .
         run: |
           falta=""
           [ -z "$EXPO_TOKEN" ] && falta="$falta secreto EXPO_TOKEN;"
           [ -z "$EAS_PROJECT_ID" ] && falta="$falta variable EAS_PROJECT_ID;"
           [ -z "$EXPO_OWNER" ] && falta="$falta variable EXPO_OWNER;"
-          if [ -n "$falta" ]; then echo "::error::Falta:$falta ver reparto/docs/fase-0.md"; exit 1; fi
-        working-directory: .
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && falta="$falta secreto CLOUDFLARE_API_TOKEN;"
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && falta="$falta secreto CLOUDFLARE_ACCOUNT_ID;"
+          if [ -n "$falta" ]; then echo "::error::Falta:$falta ver reparto/docs/modo-lector.md"; exit 1; fi
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::warning::Falta el secreto ANTHROPIC_API_KEY: la APK funciona, pero la IA responde en modo simulado (datos de ejemplo)."
+          fi
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -56,6 +58,35 @@ jobs:
           cache: npm
           cache-dependency-path: reparto/package-lock.json
       - run: npm ci --no-audit --no-fund
-        working-directory: reparto
-      - name: Encargar la compilación a Expo
-        run: npx eas-cli@25.3.0 build --profile "${{ inputs.tipo || 'preview' }}" --platform "${{ inputs.plataforma || 'android' }}" --non-interactive --no-wait
+
+      - name: Publicar el servidor de IA en Cloudflare
+        id: servidor
+        working-directory: reparto/apps/escan-ia
+        run: |
+          npx wrangler deploy 2>&1 | tee /tmp/publicar.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/publicar.log | head -1)
+          if [ -z "$url" ]; then
+            echo "::error::Cloudflare no dio la dirección del servidor. Si es tu primer Worker, entra una vez a dash.cloudflare.com → Workers y elige tu subdominio workers.dev."
+            exit 1
+          fi
+          # Los secretos van por la entrada estándar: nunca quedan en el registro.
+          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY; fi
+          if [ -n "$ESCAN_CLAVE_APP" ]; then printf '%s' "$ESCAN_CLAVE_APP" | npx wrangler secret put ESCAN_CLAVE_APP; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Servidor de IA: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Anotar el servidor en Expo
+        working-directory: reparto/apps/movil
+        env:
+          URL: ${{ steps.servidor.outputs.url }}
+        run: |
+          $EAS env:create preview --name EXPO_PUBLIC_ESCAN_SERVIDOR --value "$URL" --visibility plaintext --force --non-interactive
+          if [ -n "$ESCAN_CLAVE_APP" ]; then
+            $EAS env:create preview --name EXPO_PUBLIC_ESCAN_CLAVE --value "$ESCAN_CLAVE_APP" --visibility sensitive --force --non-interactive
+          fi
+
+      - name: Encargar la APK a Expo
+        working-directory: reparto/apps/movil
+        run: |
+          $EAS build --profile preview --platform android --non-interactive --no-wait
+          echo "La APK aparece en 15 a 20 minutos en https://expo.dev/accounts/$EXPO_OWNER/projects/reparto/builds" >> "$GITHUB_STEP_SUMMARY"

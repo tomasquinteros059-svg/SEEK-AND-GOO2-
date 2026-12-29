@@ -47,7 +47,7 @@
     "ios": "expo start --ios",
     "tipos": "tsc --noEmit",
     "exportar": "expo export --platform android --platform ios --output-dir dist",
-    "exportar:web": "expo export --platform web --output-dir dist-web",
+    "exportar:web": "EXPO_PUBLIC_ESCAN_SERVIDOR=${EXPO_PUBLIC_ESCAN_SERVIDOR:-http://127.0.0.1:8788} expo export --platform web --output-dir dist-web",
     "exportar:web:reparto": "EXPO_PUBLIC_MODO=reparto expo export --platform web --output-dir dist-web-reparto",
     "e2e": "playwright test"
   },

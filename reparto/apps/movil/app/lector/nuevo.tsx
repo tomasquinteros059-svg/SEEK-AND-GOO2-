@@ -5,8 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { medidas } from "@reparto/ui-tokens";
 import { type Foto, tomarFoto } from "../../src/fotos";
-import { miEspacio, misPlantillas, type Plantilla } from "../../src/lector";
-import { enviarLectura, LADO_DOCUMENTO, nuevoId, TOPE_FOTOS } from "../../src/lecturas";
+import { LADO_DOCUMENTO, leerDocumento, misPlantillas, type Plantilla, TOPE_FOTOS } from "../../src/lector";
 import { usePaleta } from "../../src/tema";
 import { Aviso, Boton, Campo, Tarjeta, Texto, Titulo } from "../../src/ui";
 
@@ -18,12 +17,11 @@ export default function NuevoDocumento() {
   const [elegida, setElegida] = useState<string>(AUTOMATICO);
   const [fotos, setFotos] = useState<Foto[]>([]);
   const [nota, setNota] = useState("");
-  const [id, setId] = useState(nuevoId);
   const [paso, setPaso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
-    void miEspacio().then(misPlantillas).then((ps) => {
+    void misPlantillas().then((ps) => {
       setPlantillas(ps);
       setElegida((e) => (e !== AUTOMATICO && ps.some((x) => x.id === e) ? e : ps.length === 1 ? ps[0]!.id : AUTOMATICO));
     }).catch((e: Error) => setError(e.message));
@@ -41,17 +39,13 @@ export default function NuevoDocumento() {
     if (fotos.length === 0) return;
     setError(null);
     try {
-      const espacio = await miEspacio();
-      await enviarLectura(id, espacio, fotos, nota, setPaso,
-        { id: elegida === AUTOMATICO ? null : elegida, automatico: elegida === AUTOMATICO });
-      const listo = id;
+      // Si la lectura falla, el documento queda guardado con sus fotos y se reintenta desde ahí.
+      const d = await leerDocumento(fotos, nota, elegida === AUTOMATICO ? null : elegida, setPaso);
       setFotos([]);
       setNota("");
-      setId(nuevoId());  // el próximo documento es otro
-      router.replace({ pathname: "/lector/documento", params: { id: listo } });
+      router.replace({ pathname: "/lector/documento", params: { id: d.id } });
     } catch (e) {
-      // Las fotos se quedan: «Leer» reintenta con el mismo id, sin duplicar.
-      setError(e instanceof Error ? e.message : "No se pudo enviar.");
+      setError(e instanceof Error ? e.message : "No pude guardar el documento.");
     } finally {
       setPaso(null);
     }
