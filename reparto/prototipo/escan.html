@@ -47,6 +47,7 @@ textarea{min-height:90px;resize:vertical}
 .opcion:has(input:checked){border-color:var(--ink);background:var(--suave)}
 .opcion input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--rojo)}
 .opcion small{display:block;color:var(--gris)}
+.paso{display:inline-grid;place-items:center;width:30px;height:30px;margin-right:10px;background:var(--rojo);color:#fff;font-stretch:112%;font-weight:800;font-size:17px;vertical-align:1px}
 .etq{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border:1.5px solid currentColor;margin-left:6px;vertical-align:2px}
 .etq.r{color:var(--rojo)}
 .aviso{border-left:6px solid var(--ink);background:var(--suave);padding:12px 14px;margin:14px 0}
@@ -93,7 +94,7 @@ footer{max-width:760px;margin:0 auto;padding:0 16px 30px;color:var(--gris);font-
 <body>
 <header>
   <h1>Escan<b>.</b></h1>
-  <p class="bajada">Saca una foto de una factura, guía o lista. La IA la pasa a tu Excel, PDF o HTML, aprende de tus correcciones y responde preguntas sobre tus datos.</p>
+  <p class="bajada">Elige tu plantilla, saca la foto de una factura, guía o lista, y la IA la transcribe y crea tu Excel, PDF o HTML según esa plantilla. Aprende de tus correcciones y responde preguntas sobre tus datos.</p>
   <nav role="tablist" aria-label="Secciones">
     <button role="tab" id="t-leer" aria-selected="true" aria-controls="v-leer">Leer</button>
     <button role="tab" id="t-docs" aria-selected="false" aria-controls="v-docs">Documentos</button>
@@ -107,16 +108,23 @@ footer{max-width:760px;margin:0 auto;padding:0 16px 30px;color:var(--gris);font-
 
   <section id="v-leer" role="tabpanel" aria-labelledby="t-leer">
     <h2>Leer un documento</h2>
+    <h3><span class="paso">1</span>Elige la plantilla</h3>
+    <p class="muted">La IA transcribe con lo que aprendió de esta plantilla y, al terminar, crea el archivo según ella.</p>
+    <div id="elegir" class="opciones" role="radiogroup" aria-label="Plantilla"></div>
+    <div class="fila"><button id="ir-plantillas" class="btn sec">Subir o crear otra plantilla</button></div>
+
+    <h3><span class="paso">2</span>Saca las fotos</h3>
     <label class="foto" for="fotos">
       <span><strong>Toca para sacar o elegir fotos</strong><span class="muted">Hasta 6 fotos del mismo documento (varias páginas). De frente y con buena luz.</span></span>
       <input id="fotos" type="file" accept="image/*" multiple>
     </label>
     <div id="miniaturas" class="miniaturas"></div>
-    <h3>¿Qué documento es?</h3>
-    <div id="elegir" class="opciones"></div>
     <label for="nota">Nota (opcional)</label>
     <input id="nota" maxlength="300" placeholder="Por ejemplo: compra del lunes">
-    <div class="fila"><button id="leer" class="btn rojo" disabled>Leer documento</button></div>
+
+    <h3><span class="paso">3</span>Transcribir y crear el archivo</h3>
+    <p id="resumen" class="muted"></p>
+    <div class="fila"><button id="leer" class="btn rojo" disabled>Transcribir y crear el archivo</button></div>
   </section>
 
   <section id="v-docs" role="tabpanel" aria-labelledby="t-docs" hidden>
@@ -296,14 +304,30 @@ async function borrarPlantillaDb(id) { if (guardado) await col("plantillas").doc
 const plantillaDe = (d) => S.plantillas.find((p) => p.id === d.plantilla_id) ?? S.plantillas.find((p) => p.nombre === d.plantilla);
 
 // ---------- leer
+const cuantoAprendio = (p) => (p.reglas?.length ?? 0) + (p.correcciones?.length ?? 0);
+let ultimaPlantilla = null;
+try { ultimaPlantilla = localStorage.getItem("escan.plantilla"); } catch {}
+function elegida() { return S.plantillas.find((p) => p.id === document.querySelector('input[name="pl"]:checked')?.value); }
 function pintarElegir() {
   const ps = [...S.plantillas].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  const previo = document.querySelector('input[name="pl"]:checked')?.value ?? "auto";
-  $("elegir").innerHTML = `<label class="opcion"><input type="radio" name="pl" value="auto"><span><b>Que la IA elija</b><small>Elige entre tus plantillas según el documento.</small></span></label>` +
-    ps.map((p) => `<label class="opcion"><input type="radio" name="pl" value="${esc(p.id)}"><span><b>${esc(p.nombre)}</b><span class="etq">${FORMATOS[p.formato] ?? "Excel"}</span>${p.archivo ? '<span class="etq r">Archivo propio</span>' : ""}<small>${esc(p.columnas.join(" · "))}</small></span></label>`).join("");
-  const r = document.querySelector(`input[name="pl"][value="${CSS.escape(previo)}"]`) ?? document.querySelector('input[name="pl"]');
-  r.checked = true;
+  const previo = document.querySelector('input[name="pl"]:checked')?.value ?? ultimaPlantilla;
+  $("elegir").innerHTML = ps.map((p) => {
+    const n = cuantoAprendio(p);
+    return `<label class="opcion"><input type="radio" name="pl" value="${esc(p.id)}"><span><b>${esc(p.nombre)}</b><span class="etq">${FORMATOS[p.formato] ?? "Excel"}</span>${p.archivo?.datos ? '<span class="etq r">Archivo propio</span>' : ""}<small>${esc(p.columnas.join(" · "))}</small>${n ? `<small>Aprendió ${n} ${n === 1 ? "cosa" : "cosas"} de tus correcciones.</small>` : ""}</span></label>`;
+  }).join("") || `<p class="muted">No tienes plantillas. Sube o crea una.</p>`;
+  const r = (previo && document.querySelector(`input[name="pl"][value="${CSS.escape(previo)}"]`)) ?? document.querySelector('input[name="pl"]');
+  if (r) r.checked = true;
+  pintarResumen();
 }
+function pintarResumen() {
+  const p = elegida();
+  $("leer").textContent = p ? `Transcribir y crear ${FORMATOS[p.formato] ?? "Excel"}` : "Transcribir y crear el archivo";
+  $("resumen").textContent = !p ? "Primero elige una plantilla." :
+    `Con «${p.nombre}»: ${S.fotos.length ? `${S.fotos.length} ${S.fotos.length === 1 ? "foto" : "fotos"}` : "falta sacar las fotos"} → ${FORMATOS[p.formato] ?? "Excel"}${p.archivo?.datos ? ` con tu archivo «${p.archivo.nombre}»` : ""}.`;
+  $("leer").disabled = !p || S.fotos.length === 0 || !sample;
+}
+$("elegir").addEventListener("change", () => { try { localStorage.setItem("escan.plantilla", elegida()?.id ?? ""); } catch {} pintarResumen(); });
+$("ir-plantillas").addEventListener("click", () => { ir("plant"); $("p-archivo").closest(".foto").scrollIntoView({ block: "center" }); });
 
 function achicar(fuente, lado = 1600) {
   return new Promise((ok, mal) => {
@@ -324,7 +348,7 @@ function achicar(fuente, lado = 1600) {
 
 function pintarFotos() {
   $("miniaturas").innerHTML = S.fotos.map((f, i) => `<figure><img src="${f.url}" alt="Foto ${i + 1}"><button data-q="${i}" aria-label="Quitar foto ${i + 1}">×</button></figure>`).join("");
-  $("leer").disabled = S.fotos.length === 0 || !sample;
+  pintarResumen();
 }
 $("miniaturas").addEventListener("click", (e) => {
   const i = e.target.dataset?.q; if (i === undefined) return;
@@ -395,11 +419,11 @@ function ocupado(b, texto) { const antes = b.textContent; b.disabled = true; b.i
 
 $("leer").addEventListener("click", async () => {
   if (!sample || S.fotos.length === 0) return;
-  const elegida = document.querySelector('input[name="pl"]:checked')?.value ?? "auto";
-  const ps = elegida === "auto" ? S.plantillas : S.plantillas.filter((p) => p.id === elegida);
-  if (ps.length === 0) { aviso("Crea una plantilla primero.", "error"); return; }
+  const plantilla = elegida();
+  if (!plantilla) { aviso("Primero elige una plantilla.", "error"); return; }
+  const ps = [plantilla];
   const nota = $("nota").value.trim();
-  const listo = ocupado($("leer"), "Leyendo… (hasta un minuto)");
+  const listo = ocupado($("leer"), "Transcribiendo… (hasta un minuto)");
   aviso("");
   try {
     const blobs = S.fotos.map((f) => f.blob);
@@ -411,7 +435,10 @@ $("leer").addEventListener("click", async () => {
     S.fotos.forEach((f) => URL.revokeObjectURL(f.url)); S.fotos = []; $("nota").value = "";
     listo(); pintarFotos();
     ir("docs"); abrir(d.id);
-    aviso(`Listo: ${l.filas.length} ${l.filas.length === 1 ? "fila leída" : "filas leídas"}. Revisa, corrige y cuéntale a la IA cómo lo hizo.`, "ok");
+    // Crea el archivo según la plantilla elegida (si la persona lo rechaza, queda el botón).
+    const f = plantilla.formato ?? "xlsx";
+    const ok = await descargar(d, f, null, true);
+    aviso(`Listo: ${l.filas.length} ${l.filas.length === 1 ? "fila transcrita" : "filas transcritas"}${ok ? ` y tu ${FORMATOS[f]} creado según «${plantilla.nombre}»` : ""}. Si algo salió mal, corrige la tabla, toca el botón rojo para crear el archivo corregido y cuéntale a la IA qué mejorar.`, "ok");
   } catch (e) {
     listo(); pintarFotos();
     aviso(mensajeIA(e, "La IA no respondió. Inténtalo de nuevo."), "error");
@@ -438,7 +465,7 @@ function abrir(id) {
   $("d-avisos").innerHTML = d.avisos.length ? `<div class="aviso"><b>Revisa esto</b><br>${d.avisos.map((a) => "• " + esc(a)).join("<br>")}</div>` : "";
   const principal = p?.formato ?? "xlsx";
   $("d-salidas").innerHTML = ["xlsx", "pdf", "html"].sort((a, b) => (b === principal) - (a === principal))
-    .map((f) => `<button class="btn ${f === principal ? "rojo" : "sec"}" data-salida="${f}">Descargar ${FORMATOS[f]}${f === principal && p?.archivo?.datos ? " (tu archivo)" : ""}</button>`).join("");
+    .map((f) => `<button class="btn ${f === principal ? "rojo" : "sec"}" data-salida="${f}">${f === principal ? `Crear ${FORMATOS[f]} según la plantilla` : `También en ${FORMATOS[f]}`}</button>`).join("");
   $("r-plantilla").textContent = d.plantilla;
   $("r-bien").setAttribute("aria-pressed", String(d.voto === "bien"));
   $("r-mal").setAttribute("aria-pressed", String(d.voto === "mal"));
@@ -639,23 +666,28 @@ async function armarPDF(d, p) {
   return doc.output("arraybuffer");
 }
 
-$("d-salidas").addEventListener("click", async (e) => {
-  const f = e.target.closest("button")?.dataset.salida; if (!f) return;
-  const d = S.docs.find((x) => x.id === S.abierto); if (!d) return;
-  if (!downloads) { aviso("Esta vista no permite descargar archivos. Abre la página en claude.ai desde el navegador.", "error"); return; }
+/** Crea el archivo del documento en el formato pedido, según su plantilla. Devuelve true si se guardó. */
+async function descargar(d, f, boton, callado = false) {
+  if (!downloads) { aviso("Esta vista no permite descargar archivos. Abre la página en claude.ai desde el navegador.", "error"); return false; }
   const p = plantillaDe(d);
-  const listo = ocupado(e.target.closest("button"), "Armando…");
+  const listo = boton ? ocupado(boton, "Creando…") : () => {};
   try {
     if (f === "xlsx" && !window.XLSX) throw new Error("No cargó la herramienta de Excel. Recarga la página.");
     const datos = f === "xlsx" ? new Uint8Array(armarExcel(d, p)) : f === "pdf" ? new Uint8Array(await armarPDF(d, p)) : armarHTML(d, p);
     listo();
     await downloads.save({ filename: `${slug(d.plantilla)}-${hoyArchivo()}.${f}`, data: datos });
-    aviso(`${FORMATOS[f]} descargado.`, "ok");
+    if (!callado) aviso(`${FORMATOS[f]} creado según «${d.plantilla}».`, "ok");
+    return true;
   } catch (err) {
     listo();
-    if (err?.code === "declined") return;
-    aviso(err?.code === "host_unavailable" ? "Esta app no puede guardar archivos. Abre la página en el navegador del celular." : err?.message || `No se pudo armar el ${FORMATOS[f]}.`, "error");
+    if (err?.code === "declined") return false;
+    aviso(err?.code === "host_unavailable" ? "Esta app no puede guardar archivos. Abre la página en el navegador del celular." : err?.message || `No se pudo crear el ${FORMATOS[f]}.`, "error");
+    return false;
   }
+}
+$("d-salidas").addEventListener("click", (e) => {
+  const b = e.target.closest("button"), f = b?.dataset.salida; if (!f) return;
+  const d = S.docs.find((x) => x.id === S.abierto); if (d) descargar(d, f, b);
 });
 
 // ---------- chat
@@ -889,8 +921,11 @@ $("p-guardar").addEventListener("click", async () => {
   try { await guardarPlantillaDb(p); } catch { listo(); aviso("No se pudo guardar. Inténtalo de nuevo.", "error"); return; }
   listo();
   S.plantillas = previa ? S.plantillas.map((x) => (x.id === p.id ? p : x)) : [...S.plantillas, p];
+  // La plantilla recién guardada queda elegida en el paso 1 de «Leer».
+  ultimaPlantilla = p.id; try { localStorage.setItem("escan.plantilla", p.id); } catch {}
+  document.querySelectorAll('input[name="pl"]').forEach((i) => { i.checked = false; });
   formularioPlantilla(null); pintarPlantillas();
-  if ($("estado").hidden || !$("estado").classList.contains("error")) aviso(`Plantilla «${p.nombre}» guardada. Ya puedes elegirla en «Leer».`, "ok");
+  if ($("estado").hidden || !$("estado").classList.contains("error")) aviso(`Plantilla «${p.nombre}» guardada. Ya puedes elegirla en el paso 1 de «Leer».`, "ok");
 });
 
 // ---------- arranque
