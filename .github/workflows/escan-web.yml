@@ -1,0 +1,87 @@
+# Escan · publica la versión web de la app (la misma de la APK) y el servidor en Cloudflare (plan gratis).
+# Corre sola cada vez que cambia la app o el servidor. Queda en https://escan-ia.<tu-subdominio>.workers.dev
+# y el enlace sale en el resumen de la ejecución (Actions → «Escan · app web» → la última → Summary).
+# Necesita los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID (docs/escan-tu-turno.md); sin ellos
+# no hace nada y termina en verde con un aviso.
+name: Escan · app web
+
+on:
+  push:
+    paths:
+      - "reparto/apps/movil/**"
+      - "reparto/apps/escan-ia/**"
+      - "reparto/packages/**"
+      - "reparto/supabase/functions/_compartido/**"
+      - ".github/workflows/escan-web.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: escan-servidor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: reparto
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ESCAN_CLAVE_APP: ${{ secrets.ESCAN_CLAVE_APP }}
+    steps:
+      - name: ¿Están las claves de Cloudflare?
+        id: claves
+        working-directory: .
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Faltan los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID: no se publica. Ver reparto/docs/escan-tu-turno.md"
+            echo "listo=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "listo=si" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.claves.outputs.listo == 'si'
+      - uses: actions/setup-node@v5
+        if: steps.claves.outputs.listo == 'si'
+        with:
+          node-version-file: reparto/.nvmrc
+          cache: npm
+          cache-dependency-path: reparto/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        if: steps.claves.outputs.listo == 'si'
+      - name: Armar la versión web
+        if: steps.claves.outputs.listo == 'si'
+        working-directory: reparto/apps/movil
+        env:
+          EXPO_OFFLINE: "1"
+          CI: "1"
+          EXPO_PUBLIC_ESCAN_CLAVE: ${{ secrets.ESCAN_CLAVE_APP }}
+        run: npx expo export --platform web --output-dir dist-web
+      - name: Publicar en Cloudflare
+        if: steps.claves.outputs.listo == 'si'
+        working-directory: reparto/apps/escan-ia
+        run: |
+          npx wrangler deploy 2>&1 | tee /tmp/publicar.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/publicar.log | head -1)
+          if [ -z "$url" ]; then
+            echo "::error::Cloudflare no dio la dirección. Si es tu primer Worker, entra una vez a dash.cloudflare.com → Workers y elige tu subdominio workers.dev."
+            exit 1
+          fi
+          # Los secretos van por la entrada estándar: nunca quedan en el registro.
+          if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY; fi
+          if [ -n "$ESCAN_CLAVE_APP" ]; then printf '%s' "$ESCAN_CLAVE_APP" | npx wrangler secret put ESCAN_CLAVE_APP; fi
+          curl -fsS "$url/salud" || { echo "::error::El servidor no responde en $url/salud"; exit 1; }
+          {
+            echo "## Escan en la web"
+            echo ""
+            echo "Ábrelo en el celular o el computador: **$url**"
+            echo ""
+            echo "Para tu equipo: abre Escan → «Trabajar en equipo» → «Invitar» y manda el enlace."
+          } >> "$GITHUB_STEP_SUMMARY"

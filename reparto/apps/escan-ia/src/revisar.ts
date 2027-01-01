@@ -35,14 +35,15 @@ export function revisarFotos(x: unknown): Foto[] | null {
   return fotos;
 }
 
-export function revisarDocumentos(x: unknown): DocumentoLeido[] {
+export function revisarDocumentos(x: unknown, tope = 500): DocumentoLeido[] {
   if (!Array.isArray(x)) return [];
-  return (x as Record<string, unknown>[]).slice(0, 500).filter((d) => d && typeof d === "object").map((d) => {
+  return (x as Record<string, unknown>[]).slice(0, tope).filter((d) => d && typeof d === "object").map((d) => {
     const columnas = Array.isArray(d.columnas) ? (d.columnas as unknown[]).slice(0, 40).map((c) => texto(c, 60)) : [];
     const filas = Array.isArray(d.filas) ? (d.filas as Record<string, unknown>[]).slice(0, 500).filter((f) => f && typeof f === "object")
       .map((f) => Object.fromEntries(columnas.map((c) => [c, texto(f[c], 2000)]))) : [];
     const creada = typeof d.creada_en === "string" && !Number.isNaN(Date.parse(d.creada_en)) ? d.creada_en : new Date().toISOString();
-    return { id: texto(d.id, 64), plantilla: texto(d.plantilla, 60) || null, creada_en: creada, nota: texto(d.nota, 500) || null, columnas, filas };
+    return { id: texto(d.id, 64), plantilla: texto(d.plantilla, 60) || null, creada_en: creada, nota: texto(d.nota, 500) || null, columnas, filas,
+      ...(typeof d.autor === "string" && d.autor ? { autor: texto(d.autor, 40) } : {}) };
   });
 }
 

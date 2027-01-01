@@ -1,9 +1,10 @@
 # Escan · arma la APK de Android, con un solo botón:
-#   1. publica el servidor de IA de Escan en Cloudflare (plan gratis; usa la IA gratis de Cloudflare,
-#      o Claude si está el secreto ANTHROPIC_API_KEY);
+#   1. publica el servidor de Escan en Cloudflare (plan gratis): la IA (la gratis de Cloudflare, o Claude si
+#      está el secreto ANTHROPIC_API_KEY), la base de los equipos y la versión web de la app (misma dirección);
 #   2. anota su dirección en Expo (variable EXPO_PUBLIC_ESCAN_SERVIDOR del ambiente preview);
 #   3. encarga la APK a Expo (--no-wait: GitHub tarda menos de 3 minutos; Expo compila en 15 a 20).
-# La APK aparece en expo.dev → proyecto → Builds. Escan no usa Supabase: los datos quedan en el teléfono.
+# La APK aparece en expo.dev → proyecto → Builds. Escan no usa Supabase: los datos quedan en el teléfono
+# (o en la base del equipo, en Cloudflare, si la persona se une a uno).
 # Configuración paso a paso: reparto/docs/modo-lector.md («Armar la APK»).
 name: Escan · APK de Android
 
@@ -60,6 +61,15 @@ jobs:
           cache-dependency-path: reparto/package-lock.json
       - run: npm ci --no-audit --no-fund
 
+      - name: Armar la versión web de la app (la sirve el mismo servidor)
+        working-directory: reparto/apps/movil
+        env:
+          EXPO_OFFLINE: "1"
+          CI: "1"
+          # Sin dirección fija: la versión web usa el mismo sitio desde donde se abre.
+          EXPO_PUBLIC_ESCAN_CLAVE: ${{ secrets.ESCAN_CLAVE_APP }}
+        run: npx expo export --platform web --output-dir dist-web
+
       - name: Publicar el servidor de IA en Cloudflare
         id: servidor
         working-directory: reparto/apps/escan-ia
@@ -74,7 +84,7 @@ jobs:
           if [ -n "$ANTHROPIC_API_KEY" ]; then printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY; fi
           if [ -n "$ESCAN_CLAVE_APP" ]; then printf '%s' "$ESCAN_CLAVE_APP" | npx wrangler secret put ESCAN_CLAVE_APP; fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Servidor de IA: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "Servidor de IA y app web: $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Anotar el servidor en Expo
         working-directory: reparto/apps/movil

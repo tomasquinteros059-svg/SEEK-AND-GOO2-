@@ -4,10 +4,16 @@ import { KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, Te
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { medidas } from "@reparto/ui-tokens";
-import { borrarConversacion, type MensajeChat, misMensajes, preguntar } from "../../src/lector";
+import { borrarConversacion, type Equipo, type MensajeChat, miEquipo, misMensajes, preguntar } from "../../src/lector";
 import { fuentes, usePaleta } from "../../src/tema";
 import { Aviso, Boton, Texto, Titulo } from "../../src/ui";
 
+const SUGERENCIAS_EQUIPO = [
+  "Resumen de ventas de los últimos 6 meses",
+  "¿Qué cliente nos compró más este año?",
+  "¿Quién del equipo subió más documentos este mes?",
+  "Recuerda que la meta de ventas es $5.000.000 al mes",
+];
 const SUGERENCIAS = [
   "¿Cuánto suman los totales de mis facturas?",
   "¿Qué proveedor aparece más veces?",
@@ -21,8 +27,9 @@ export default function Chat() {
   const [pensando, setPensando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lista = useRef<ScrollViewInstance>(null);
+  const [equipo, setEquipo] = useState<Equipo | null>(null);
 
-  useFocusEffect(useCallback(() => { void misMensajes().then(setMensajes); }, []));
+  useFocusEffect(useCallback(() => { void misMensajes().then(setMensajes); void miEquipo().then(setEquipo); }, []));
   const bajar = () => setTimeout(() => lista.current?.scrollToEnd({ animated: true }), 50);
 
   async function enviar(pregunta: string) {
@@ -51,12 +58,16 @@ export default function Chat() {
     <SafeAreaView style={{ flex: 1, backgroundColor: p.fondo }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView ref={lista} contentContainerStyle={{ padding: medidas.espacio.m, gap: medidas.espacio.s }} onContentSizeChange={bajar}>
-          <Titulo>Preguntar a la IA</Titulo>
-          <Texto apagado>Pregunta lo que quieras sobre los datos de tus documentos leídos. La IA responde solo con tus datos.</Texto>
+          <Titulo>{equipo ? "Chat del equipo" : "Preguntar a la IA"}</Titulo>
+          <Texto apagado>
+            {equipo
+              ? `Pregunta sobre todo lo que leyó el equipo «${equipo.nombre}»: pide informes, resúmenes o totales. Para que recuerde algo, empieza con «Recuerda que…».`
+              : "Pregunta lo que quieras sobre los datos de tus documentos leídos. La IA responde solo con tus datos."}
+          </Texto>
           {mensajes.length === 0 ? (
             <View style={{ gap: 8 }}>
               <Texto negrita>Por ejemplo:</Texto>
-              {SUGERENCIAS.map((s) => <Boton key={s} secundario texto={s} onPress={() => void enviar(s)} />)}
+              {(equipo ? SUGERENCIAS_EQUIPO : SUGERENCIAS).map((s) => <Boton key={s} secundario texto={s} onPress={() => void enviar(s)} />)}
             </View>
           ) : null}
           {mensajes.map((m) => (
@@ -70,7 +81,7 @@ export default function Chat() {
                 : <Texto>{m.texto}</Texto>}
             </View>
           ))}
-          {pensando ? <Texto apagado>La IA está revisando tus datos…</Texto> : null}
+          {pensando ? <Texto apagado>{equipo ? "La IA está revisando la base del equipo…" : "La IA está revisando tus datos…"}</Texto> : null}
           {error ? <Aviso tipo="error">{error}</Aviso> : null}
         </ScrollView>
         <View style={{ flexDirection: "row", gap: 8, padding: medidas.espacio.s, borderTopWidth: 1, borderTopColor: p.linea, backgroundColor: p.fondo }}>

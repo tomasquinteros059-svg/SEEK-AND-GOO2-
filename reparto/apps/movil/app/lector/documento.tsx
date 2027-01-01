@@ -71,8 +71,9 @@ export default function VerDocumento() {
       <ScrollView contentContainerStyle={{ padding: medidas.espacio.m, gap: medidas.espacio.m }} keyboardShouldPersistTaps="handled">
         <Titulo>{doc.plantilla ?? "Documento"}</Titulo>
         <Texto apagado>
-          {fechaCorta(doc.creada_en)} · {doc.fotos.length} {doc.fotos.length === 1 ? "foto" : "fotos"} · {ESTADO_DOCUMENTO[doc.estado] ?? doc.estado}
+          {fechaCorta(doc.creada_en)} · {doc.fotos.length === 0 && doc.autor ? "las fotos quedaron en el teléfono de quien lo leyó" : `${doc.fotos.length} ${doc.fotos.length === 1 ? "foto" : "fotos"}`} · {ESTADO_DOCUMENTO[doc.estado] ?? doc.estado}
           {doc.modelo === "simulado" ? " · modo simulado" : ""}
+          {doc.autor ? ` · subido por ${doc.autor}` : ""}
         </Texto>
         {doc.nota ? <Texto>Nota: {doc.nota}</Texto> : null}
         {aviso ? <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso> : null}

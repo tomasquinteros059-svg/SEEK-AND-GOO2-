@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  // Escan · servidor de IA: lee documentos y responde el chat. No guarda datos (viven en el teléfono).
+  // Escan · servidor: lee documentos, responde el chat, guarda la base de cada equipo y sirve la app web.
+// Sin equipo no guarda datos (viven en el teléfono). Cada equipo es un Durable Object con SQLite (plan gratis).
   // Usa la IA gratis de Cloudflare (Workers AI); si se agrega el secreto ANTHROPIC_API_KEY, usa Claude.
   // Dirección: escan-ia.<cuenta>.workers.dev
   "name": "escan-ia",
@@ -15,8 +16,21 @@
     { "name": "FRENO_LEER", "namespace_id": "1001", "simple": { "limit": 6, "period": 60 } },
     { "name": "FRENO_PREGUNTAR", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
     // Entre todos los teléfonos (el id del teléfono lo elige la app, así que no basta solo).
-    { "name": "FRENO_TOTAL", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
+    { "name": "FRENO_TOTAL", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } },
+    // La base del equipo (cada teléfono la revisa cada 15 segundos mientras la app está abierta).
+    { "name": "FRENO_EQUIPO", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } }
   ],
+  // Bases de los equipos: un Durable Object por equipo, con SQLite (disponible en el plan gratis).
+  "durable_objects": { "bindings": [{ "name": "EQUIPOS", "class_name": "EquipoEscan" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EquipoEscan"] }],
+  // La app web de Escan (la misma de la APK, exportada con `expo export --platform web`).
+  // Lo que no es de la API abre la app; la API la atiende el Worker.
+  "assets": {
+    "directory": "../movil/dist-web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/leer", "/preguntar", "/equipo/*", "/salud"]
+  },
   // Para las pruebas automáticas en local (`wrangler dev --env prueba`): sin IA ni frenos, modo simulado.
-  "env": { "prueba": {} }
+  "env": { "prueba": { "durable_objects": { "bindings": [{ "name": "EQUIPOS", "class_name": "EquipoEscan" }] } } }
 }

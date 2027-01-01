@@ -47,7 +47,7 @@ describe("servidor de IA de Escan", () => {
   it("responde 404 a lo que no conoce y dice si la IA está lista", async () => {
     expect((await pedir("/otra", {})).status).toBe(404);
     const r = await servidor.fetch(new Request("https://escan.test/"), { ANTHROPIC_API_KEY: "x" });
-    expect(await r.json()).toEqual({ servicio: "escan-ia", ia: "claude" });
+    expect(await r.json()).toEqual({ servicio: "escan-ia", ia: "claude", equipos: false });
   });
 
   it("sin clave de Claude usa la IA gratis de Cloudflare: manda las fotos y lee la plantilla", async () => {

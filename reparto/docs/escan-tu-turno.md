@@ -35,7 +35,16 @@ Entra a https://github.com/tomasquinteros059-svg/SEEK-AND-GOO2-/settings/variabl
 
 Si en esa lista ya existen `APP_NOMBRE` o `APP_ID`, bórralas (son de Reparto).
 
-## 5. Avisar
+## 5. La app en la web (sale sola)
+Apenas estén los secretos de Cloudflare (paso 3), GitHub publica la versión web de Escan cada vez que cambia la app.
+El enlace queda en https://github.com/tomasquinteros059-svg/SEEK-AND-GOO2-/actions/workflows/escan-web.yml →
+la ejecución más reciente → **Summary** («Escan en la web»). Tiene la forma `https://escan-ia.TU-SUBDOMINIO.workers.dev`.
+Si la lista está vacía, toca **Run workflow** (aparece cuando el cambio llega a la rama principal) o pide a Claude que la lance.
+
+Para trabajar en equipo: en Escan toca **Trabajar en equipo** → **Crear un equipo** → **Invitar**, y manda el enlace por
+WhatsApp. Quien lo abre (en el navegador o en la APK, pegándolo en «Unirme») entra a la misma base.
+
+## 6. Avisar
 Escribe «listo» en el chat. Claude lanza la APK y revisa que todo salga bien. Unos 20 minutos después aparece en
 `https://expo.dev/accounts/TU_USUARIO/projects/reparto/builds` (cambia TU_USUARIO por tu usuario de Expo),
 con un enlace y un código QR. Ábrelo en el celular, descarga la APK e instálala (el teléfono pedirá permitir apps de origen desconocido).
