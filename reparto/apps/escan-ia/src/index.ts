@@ -4,8 +4,9 @@
 //                     (si llegan varias plantillas, la IA elige la que corresponde)
 //   POST /preguntar   {documentos:[…], historia:[…], pregunta}        chat sobre los datos de la persona
 //
-// No guarda nada: los documentos, las plantillas y el chat viven en el teléfono. Solo guarda la clave
-// de la IA (secreto ANTHROPIC_API_KEY). Sin clave responde en modo simulado (para probar sin gastar).
+// No guarda nada: los documentos, las plantillas y el chat viven en el teléfono.
+// Qué IA usa: Claude si está el secreto ANTHROPIC_API_KEY (lee mejor, se paga); si no, la IA gratis de
+// Cloudflare (Workers AI, cupo diario gratis); y sin ninguna de las dos, modo simulado (para probar).
 // Solo exporta el manejador (Cloudflare trata cada export como un punto de entrada).
 // Cada llamada trae la clave de la app (X-Escan-Clave) y el id del teléfono (X-Escan-Aparato), que se
 // usa para frenar el uso descontrolado.
@@ -13,11 +14,14 @@ import Anthropic from "@anthropic-ai/sdk";
 import { costo } from "../../../supabase/functions/_compartido/leer-documento.ts";
 import { leerRespuestaPlantilla, leerSimuladoPlantilla, peticionPlantilla } from "../../../supabase/functions/_compartido/leer-plantilla.ts";
 import { contexto, leerRespuestaChat, MAX_PREGUNTA, MODELO_CHAT, peticionChat, respuestaSimulada } from "../../../supabase/functions/_compartido/preguntar.ts";
+import { CONTEXTO_CLOUDFLARE, type IA, llamarCloudflare, MODELO_CLOUDFLARE } from "./cloudflare";
 import { revisarDocumentos, revisarFotos, revisarHistoria, revisarPlantillas, texto, TOPE_FOTOS } from "./revisar";
 
 type Freno = { limit(o: { key: string }): Promise<{ success: boolean }> };
 export type Entorno = {
   ANTHROPIC_API_KEY?: string;
+  AI?: IA;                      // IA gratis de Cloudflare
+  MODELO_CLOUDFLARE?: string;
   ESCAN_CLAVE_APP?: string;     // si está, cada llamada debe traerla
   MODELO_LECTURAS?: string;
   MODELO_CHAT?: string;
@@ -73,6 +77,9 @@ function gasto(modelo: string, u: Record<string, number> | undefined): number {
   });
 }
 
+type Motor = "claude" | "cloudflare" | "simulado";
+const motor = (env: Entorno): Motor => env.ANTHROPIC_API_KEY ? "claude" : env.AI ? "cloudflare" : "simulado";
+
 async function leer(env: Entorno, cuerpo: Record<string, unknown>): Promise<Response> {
   const fotos = revisarFotos(cuerpo.fotos);
   if (!fotos) return falla(`Manda entre 1 y ${TOPE_FOTOS} fotos (JPG o PNG, de hasta 2 MB cada una).`, 400);
@@ -81,40 +88,44 @@ async function leer(env: Entorno, cuerpo: Record<string, unknown>): Promise<Resp
   const nota = texto(cuerpo.nota, 500).trim() || null;
   const hoy = hoyChile();
 
-  if (!env.ANTHROPIC_API_KEY) {
+  const m = motor(env);
+  if (m === "simulado") {
     const s = leerSimuladoPlantilla(plantillas, fotos.length, hoy);
     return responder({ plantilla_id: s.plantilla.id, plantilla: s.plantilla.nombre, columnas: s.columnas, filas: s.filas, avisos: s.avisos, modelo: "simulado", costo_usd: 0 });
   }
-  const modelo = env.MODELO_LECTURAS ?? MODELO_LECTURAS;
-  const r = await llamar(env, peticionPlantilla(fotos, plantillas, { hoy, nota }, modelo));
+  const modelo = m === "claude" ? env.MODELO_LECTURAS ?? MODELO_LECTURAS : env.MODELO_CLOUDFLARE ?? MODELO_CLOUDFLARE;
+  const peticion = peticionPlantilla(fotos, plantillas, { hoy, nota }, modelo);
+  const r = m === "claude" ? await llamar(env, peticion) : await llamarCloudflare(env.AI!, peticion, modelo);
   const l = leerRespuestaPlantilla(r, plantillas);
   if (!l) return falla("No pude leer el documento. Prueba con fotos más nítidas, de frente y con buena luz.", 422);
   if (l.filas.length === 0 && l.avisos.length === 0) l.avisos.push("No encontré datos para la plantilla en el documento.");
   const usado = String(r.model ?? modelo);
-  return responder({ plantilla_id: l.plantilla.id, plantilla: l.plantilla.nombre, columnas: l.columnas, filas: l.filas, avisos: l.avisos, modelo: usado, costo_usd: gasto(usado, r.usage) });
+  return responder({ plantilla_id: l.plantilla.id, plantilla: l.plantilla.nombre, columnas: l.columnas, filas: l.filas, avisos: l.avisos, modelo: usado, costo_usd: m === "claude" ? gasto(usado, r.usage) : 0 });
 }
 
 async function preguntar(env: Entorno, cuerpo: Record<string, unknown>): Promise<Response> {
   const pregunta = texto(cuerpo.pregunta, MAX_PREGUNTA).trim();
   if (!pregunta) return falla("Escribe tu pregunta.", 400);
   const documentos = revisarDocumentos(cuerpo.documentos);
-  if (!env.ANTHROPIC_API_KEY) return responder({ respuesta: respuestaSimulada(documentos), modelo: "simulado", costo_usd: 0 });
+  const m = motor(env);
+  if (m === "simulado") return responder({ respuesta: respuestaSimulada(documentos), modelo: "simulado", costo_usd: 0 });
 
-  const datos = contexto(documentos);
-  const modelo = env.MODELO_CHAT ?? MODELO_CHAT;
-  const r = await llamar(env, peticionChat(datos.texto, revisarHistoria(cuerpo.historia), pregunta, hoyChile(), modelo));
+  const datos = m === "claude" ? contexto(documentos) : contexto(documentos, CONTEXTO_CLOUDFLARE);
+  const modelo = m === "claude" ? env.MODELO_CHAT ?? MODELO_CHAT : env.MODELO_CLOUDFLARE ?? MODELO_CLOUDFLARE;
+  const peticion = peticionChat(datos.texto, revisarHistoria(cuerpo.historia), pregunta, hoyChile(), modelo);
+  const r = m === "claude" ? await llamar(env, peticion) : await llamarCloudflare(env.AI!, peticion, modelo, 2048);
   const t = leerRespuestaChat(r);
   if (!t) return falla("No pude responder esa pregunta. Prueba de otra forma.", 422);
   const respuesta = datos.incluidos < documentos.length ? `${t}\n\n(Revisé tus ${datos.incluidos} documentos más recientes de ${documentos.length}.)` : t;
   const usado = String(r.model ?? modelo);
-  return responder({ respuesta, modelo: usado, costo_usd: gasto(usado, r.usage) });
+  return responder({ respuesta, modelo: usado, costo_usd: m === "claude" ? gasto(usado, r.usage) : 0 });
 }
 
 export default {
   async fetch(req: Request, env: Entorno): Promise<Response> {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const ruta = new URL(req.url).pathname;
-    if (req.method === "GET" && ruta === "/") return responder({ servicio: "escan-ia", ia: env.ANTHROPIC_API_KEY ? "lista" : "simulado" });
+    if (req.method === "GET" && ruta === "/") return responder({ servicio: "escan-ia", ia: motor(env) });
     if (req.method !== "POST" || (ruta !== "/leer" && ruta !== "/preguntar")) return falla("No encontrado.", 404);
 
     if (env.ESCAN_CLAVE_APP && !igualDeLento(req.headers.get("X-Escan-Clave") ?? "", env.ESCAN_CLAVE_APP)) return falla("App no autorizada.", 401);
@@ -130,6 +141,10 @@ export default {
       return ruta === "/leer" ? await leer(env, cuerpo) : await preguntar(env, cuerpo);
     } catch (e) {
       console.error("escan-ia", ruta, e);
+      // Se acabó el cupo gratis del día de Cloudflare (se renueva a las 00:00 UTC, 21:00 en Chile).
+      if (motor(env) === "cloudflare" && /neuron|quota|limit|3036|4006/i.test(String(e))) {
+        return falla("Se acabó el cupo gratis de IA de hoy. Vuelve a intentarlo mañana.", 429);
+      }
       return falla("La IA no respondió. Inténtalo de nuevo en un momento.", 502);
     }
   },

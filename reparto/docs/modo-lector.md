@@ -20,7 +20,9 @@ Cambio del 29 de diciembre (2): la cuenta de Supabase quedó bloqueada por una f
 - **Corregir en el celular:** como ya no hay página web, se corrigen las celdas en la app.
 - La versión con Supabase (cuentas, web, Reparto) sigue en el código, sin tocar.
 
-**Estado:** construido y probado aquí en modo simulado (sin clave de IA).
+Cambio del 1 de enero de 2027: «Hagámoslo con Cloudflare». La IA es la **gratis de Cloudflare** (Workers AI, modelo Llama 4 Scout, que lee imágenes). Si algún día se agrega la clave de Claude, el servidor la usa sola, sin cambiar la APK.
+
+**Estado:** construido y probado aquí en modo simulado. La IA de Cloudflare se probó con respuestas de ejemplo; con fotos reales se prueba en la APK (necesita la cuenta de Cloudflare).
 
 ## Cómo funciona
 | Paso | Qué hace la persona |
@@ -37,9 +39,8 @@ Todo se hace con un botón de GitHub, que publica el servidor de IA en Cloudflar
 
 1. **Expo** ([expo.dev](https://expo.dev)): crea el proyecto `reparto` y un token en Account settings → Access tokens.
 2. **Cloudflare** ([dash.cloudflare.com](https://dash.cloudflare.com), plan gratis): copia el **Account ID** (aparece en Workers & Pages, a la derecha) y crea un token en My Profile → API Tokens → Create Token → plantilla **«Edit Cloudflare Workers»**. Si nunca has usado Workers, entra una vez a Workers & Pages para que te asigne tu subdominio `workers.dev`.
-3. **Clave de IA** ([platform.claude.com](https://platform.claude.com)): crea una API key y, en Billing → Limits, pon un **tope de gasto mensual** (por ejemplo USD 20).
-4. **GitHub** → Settings → Secrets and variables → Actions:
-   - **Secrets:** `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY` y, opcional, `ESCAN_CLAVE_APP` (cualquier texto largo inventado: solo las APK que la llevan pueden usar el servidor).
+3. **GitHub** → Settings → Secrets and variables → Actions:
+   - **Secrets:** `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y, opcional, `ESCAN_CLAVE_APP` (cualquier texto largo inventado: solo las APK que la llevan pueden usar el servidor).
    - **Variables:** `EAS_PROJECT_ID` (Project ID de Expo) y `EXPO_OWNER` (tu usuario de Expo).
 
 Después, para cada APK: GitHub → Actions → **«Escan · APK de Android»** → Run workflow (o cambia y sube `apps/movil/armar-apk.txt`). En 15 a 20 minutos aparece en expo.dev → proyecto → Builds, con enlace y código QR. El teléfono pedirá permitir apps de origen desconocido.
@@ -47,11 +48,11 @@ Después, para cada APK: GitHub → Actions → **«Escan · APK de Android»** 
 Si en GitHub → Variables existen `APP_NOMBRE` o `APP_ID` con valores de Reparto, bórralas.
 
 ## Costo
-- **Cloudflare:** gratis (100 mil llamadas al día).
-- **Leer:** Claude Sonnet 5.5, unos **USD 0,01 a 0,02 por foto** (≈ $10–20 CLP). Con «Que la IA elija» cuesta casi lo mismo.
-- **Chat:** Claude Sonnet 5.5. Cada pregunta lleva los datos de sus documentos (los más recientes, hasta unos 100 mil tokens): menos de USD 0,01 con pocos documentos y hasta unos USD 0,20 con muchos. Las preguntas seguidas usan la caché y cuestan cerca de 10 veces menos en esa parte.
-- **Frenos:** 6 lecturas y 10 preguntas por minuto por teléfono, y 60 por minuto entre todos. El tope de gasto real lo pones en platform.claude.com (paso 3).
-- Los modelos se cambian con las variables `MODELO_LECTURAS` y `MODELO_CHAT` del Worker.
+- **Todo gratis** con el plan gratis de Cloudflare: el servidor (100 mil llamadas al día) y la IA (cupo diario de 10 mil «neuronas»). Calculo que alcanza para unas decenas de documentos o preguntas al día; la cifra exacta se ve en dash.cloudflare.com → AI → Workers AI. Cuando se acaba, la app dice «Se acabó el cupo gratis de IA de hoy», y el cupo se renueva a las 21:00 de Chile (00:00 UTC). No hay cobro sorpresa: en el plan gratis, Cloudflare corta en vez de cobrar.
+- **Calidad:** Llama 4 Scout lee bien documentos impresos y claros. Con letra a mano, fotos borrosas o facturas largas comete más errores que Claude: revisa «Revisa esto» y corrige antes de compartir el Excel. En el chat, el servidor manda a lo más unos 50 mil tokens de datos (los documentos más recientes).
+- **Opcional, Claude (se paga, lee mejor):** agrega el secreto `ANTHROPIC_API_KEY` en GitHub (clave de [platform.claude.com](https://platform.claude.com), con un tope de gasto en Billing → Limits) y vuelve a correr la tarea. Cuesta unos USD 0,01 a 0,02 por foto y menos de USD 0,01 a 0,20 por pregunta.
+- **Frenos:** 6 lecturas y 10 preguntas por minuto por teléfono, y 60 por minuto entre todos.
+- Los modelos se cambian con las variables del Worker `MODELO_CLOUDFLARE`, `MODELO_LECTURAS` y `MODELO_CHAT`.
 
 ## Lista de aceptación (tu prueba)
 1. [ ] Instala la APK: se llama Escan, abre directo en «Leer documentos» (sin correo ni Términos) y no pide ubicación. No aparece «Falta configurar el servidor».
@@ -70,7 +71,7 @@ Si en GitHub → Variables existen `APP_NOMBRE` o `APP_ID` con valores de Repart
 - **PDF y varias hojas:** hoy solo fotos y un Excel de una hoja.
 
 ## Detalles técnicos
-- **Servidor de IA:** `apps/escan-ia` (Cloudflare Workers). `POST /leer` y `POST /preguntar`; no guarda nada. Reutiliza la lógica de `supabase/functions/_compartido/leer-plantilla.ts` y `preguntar.ts`: columnas en el esquema con claves cortas (c1, c2…), salida JSON estricta, y el texto de los documentos se trata como dato, nunca como instrucción. Sin `ANTHROPIC_API_KEY` responde en modo simulado. Revisa todo lo que manda el teléfono (`src/revisar.ts`).
+- **Servidor de IA:** `apps/escan-ia` (Cloudflare Workers). `POST /leer` y `POST /preguntar`; no guarda nada. `GET /` dice qué IA usa (`cloudflare`, `claude` o `simulado`). El pedido se arma igual para las dos IA; `src/cloudflare.ts` lo traduce al formato de Workers AI (fotos como `image_url` y respuesta con esquema JSON) y devuelve la respuesta con la forma de Claude. Reutiliza la lógica de `supabase/functions/_compartido/leer-plantilla.ts` y `preguntar.ts`: columnas en el esquema con claves cortas (c1, c2…), salida JSON estricta, y el texto de los documentos se trata como dato, nunca como instrucción. Sin `ANTHROPIC_API_KEY` responde en modo simulado. Revisa todo lo que manda el teléfono (`src/revisar.ts`).
 - **App:** `apps/movil/src/lector.ts` guarda todo en AsyncStorage y las fotos en la carpeta de la app; `apps/movil/app/lector/` son las pantallas. El Excel se arma en el teléfono (`write-excel-file`) y se comparte con `expo-sharing`.
 - **Versión con Supabase:** tablas y funciones (`20261228000000_lector.sql`, `20261229000000_chat.sql`, `functions/preguntar`) y la web `apps/web/src/app/lector/` siguen en el código y en sus pruebas.
-- **Pruebas de punta a punta:** la app se prueba sin cuenta contra el servidor de IA en local (`wrangler dev`, modo simulado).
+- **Pruebas de punta a punta:** la app se prueba sin cuenta contra el servidor de IA en local (`wrangler dev --env prueba`, sin IA: modo simulado).

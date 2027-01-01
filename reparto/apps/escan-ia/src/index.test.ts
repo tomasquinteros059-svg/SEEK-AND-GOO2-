@@ -47,6 +47,34 @@ describe("servidor de IA de Escan", () => {
   it("responde 404 a lo que no conoce y dice si la IA está lista", async () => {
     expect((await pedir("/otra", {})).status).toBe(404);
     const r = await servidor.fetch(new Request("https://escan.test/"), { ANTHROPIC_API_KEY: "x" });
-    expect(await r.json()).toEqual({ servicio: "escan-ia", ia: "lista" });
+    expect(await r.json()).toEqual({ servicio: "escan-ia", ia: "claude" });
+  });
+
+  it("sin clave de Claude usa la IA gratis de Cloudflare: manda las fotos y lee la plantilla", async () => {
+    const pedidos: { modelo: string; entrada: Record<string, any> }[] = [];
+    const AI = { run: async (modelo: string, entrada: Record<string, unknown>) => {
+      pedidos.push({ modelo, entrada });
+      return { response: '```json\n{"plantilla":"Factura","filas":[{"c1":"123","c2":"28-12-2026","c3":"$10.000"}],"avisos":[]}\n```' };
+    } };
+    const r = await pedir("/leer", { fotos: [foto], plantillas: [factura] }, { AI });
+    expect(r.status).toBe(200);
+    const d = await r.json() as { filas: Record<string, string>[]; modelo: string; costo_usd: number };
+    expect(d.modelo).toBe("@cf/meta/llama-4-scout-17b-16e-instruct");
+    expect(d.costo_usd).toBe(0);
+    expect(d.filas).toEqual([{ "N° factura": "123", Fecha: "28-12-2026", Total: "$10.000" }]);
+    const mensajes = pedidos[0]!.entrada.messages;
+    expect(mensajes[0].role).toBe("system");
+    expect(mensajes[1].content.some((b: any) => b.image_url?.url === `data:image/jpeg;base64,${foto.base64}`)).toBe(true);
+    expect(pedidos[0]!.entrada.response_format.type).toBe("json_schema");
+  });
+
+  it("el chat usa Cloudflare y avisa cuando se acaba el cupo gratis", async () => {
+    const bien = { run: async () => ({ response: "Suman $3." }) };
+    const r = await pedir("/preguntar", { pregunta: "¿Cuánto suman?", documentos: [] }, { AI: bien });
+    expect(await r.json()).toMatchObject({ respuesta: "Suman $3.", costo_usd: 0 });
+    const sinCupo = { run: async () => { throw new Error("4006: you have used up your daily free allocation of 10,000 neurons"); } };
+    const r2 = await pedir("/preguntar", { pregunta: "hola" }, { AI: sinCupo });
+    expect(r2.status).toBe(429);
+    expect(((await r2.json()) as { error: string }).error).toMatch(/cupo gratis/);
   });
 });

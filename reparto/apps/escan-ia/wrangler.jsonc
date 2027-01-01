@@ -1,18 +1,22 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  // Escan · servidor de IA. Guarda la clave de la IA (secreto ANTHROPIC_API_KEY) y lee documentos y
-  // responde el chat. No guarda datos: los documentos viven en el teléfono.
+  // Escan · servidor de IA: lee documentos y responde el chat. No guarda datos (viven en el teléfono).
+  // Usa la IA gratis de Cloudflare (Workers AI); si se agrega el secreto ANTHROPIC_API_KEY, usa Claude.
   // Dirección: escan-ia.<cuenta>.workers.dev
   "name": "escan-ia",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // IA gratis de Cloudflare (cupo diario gratis; se renueva a las 00:00 UTC).
+  "ai": { "binding": "AI" },
   // Freno por teléfono, contra un uso descontrolado (además, pon un tope de gasto en platform.claude.com).
   "ratelimits": [
     { "name": "FRENO_LEER", "namespace_id": "1001", "simple": { "limit": 6, "period": 60 } },
     { "name": "FRENO_PREGUNTAR", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
     // Entre todos los teléfonos (el id del teléfono lo elige la app, así que no basta solo).
     { "name": "FRENO_TOTAL", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
-  ]
+  ],
+  // Para las pruebas automáticas en local (`wrangler dev --env prueba`): sin IA ni frenos, modo simulado.
+  "env": { "prueba": {} }
 }

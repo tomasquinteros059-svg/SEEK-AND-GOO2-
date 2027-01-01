@@ -1,5 +1,6 @@
 # Escan · arma la APK de Android, con un solo botón:
-#   1. publica el servidor de IA de Escan en Cloudflare (plan gratis) y le pone la clave de la IA;
+#   1. publica el servidor de IA de Escan en Cloudflare (plan gratis; usa la IA gratis de Cloudflare,
+#      o Claude si está el secreto ANTHROPIC_API_KEY);
 #   2. anota su dirección en Expo (variable EXPO_PUBLIC_ESCAN_SERVIDOR del ambiente preview);
 #   3. encarga la APK a Expo (--no-wait: GitHub tarda menos de 3 minutos; Expo compila en 15 a 20).
 # La APK aparece en expo.dev → proyecto → Builds. Escan no usa Supabase: los datos quedan en el teléfono.
@@ -49,7 +50,7 @@ jobs:
           [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && falta="$falta secreto CLOUDFLARE_ACCOUNT_ID;"
           if [ -n "$falta" ]; then echo "::error::Falta:$falta ver reparto/docs/modo-lector.md"; exit 1; fi
           if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::warning::Falta el secreto ANTHROPIC_API_KEY: la APK funciona, pero la IA responde en modo simulado (datos de ejemplo)."
+            echo "::notice::Sin ANTHROPIC_API_KEY: Escan usa la IA gratis de Cloudflare (cupo diario). Con la clave, usa Claude, que lee mejor."
           fi
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
